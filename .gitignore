@@ -1,0 +1,9 @@
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Temporary verification files
+.verify_tmp.js
+*.tmp
+*.log
