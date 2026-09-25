@@ -7396,6 +7396,14 @@ const Sheets = {
       h('div', { style: { marginTop: '14px', paddingTop: '12px', borderTop: '0.5px solid var(--sep)' } }, h('label', { class: 'lbl' }, 'Gemini API key'), key, h('p', { class: 'help', style: { margin: '6px 0 0' } }, 'Kept in this browser session only and sent directly to Google. For production, route requests through a server proxy so keys never reach the browser.')),
       h('label', { class: 'check' }, remember, h('span', null, 'Remember the key on this device', h('br'), h('span', { class: 'help' }, 'Stores it in local storage. Leave off on shared computers.'))),
       h('div', null, h('label', { class: 'lbl' }, 'Model'), model),
+      h('div', { style: { marginTop: '14px', paddingTop: '12px', borderTop: '0.5px solid var(--sep)' } },
+        h('label', { class: 'lbl' }, 'Complete Workspace Backup & Restore'),
+        h('p', { class: 'help', style: { margin: '2px 0 8px' } }, 'Export or import a full JSON backup including all projects, versions, chat memory, settings, and your local Gemini API key.'),
+        h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+          h('button', { class: 'btn', type: 'button', onclick: () => IO.exportCompleteJSON() }, iconEl('share', 'sm'), 'Export Complete Backup (JSON)'),
+          h('button', { class: 'btn', type: 'button', onclick: () => { this.close(); IO.openCompleteFile(); } }, iconEl('upload', 'sm'), 'Restore Backup (JSON)…')
+        )
+      ),
       status],
       foot: this.foot(h('button', { class: 'btn', onclick: test }, 'Test connection'), h('span', { class: 'grow' }), h('button', { class: 'btn primary', onclick: () => { save(); this.close(); AI.renderContext(); Toast.show('Settings saved', 'ok'); } }, 'Done')) });
   },
@@ -7519,6 +7527,8 @@ const Palette = {
       { label: 'Export 3D snapshot (PNG)', icon: 'share', run: () => View3D.snapshot(), ok: View3D.on },
       { label: 'Export 3D model (GLB)', icon: 'share', run: () => View3D.exportGLB(), ok: View3D.on },
       { label: 'Export GraphIR JSON', icon: 'share', run: () => IO.exportJSON(), ok: true },
+      { label: 'Export complete backup (JSON with API key)', icon: 'share', run: () => IO.exportCompleteJSON(), ok: true },
+      { label: 'Restore complete backup (JSON)', icon: 'upload', run: () => IO.openCompleteFile(), ok: true },
       { label: 'Save version', icon: 'bookmark', kbd: `${MOD}S`, run: () => Sheets.saveVersion(), ok: live },
       { label: 'Compare versions', icon: 'compare', run: () => Sheets.compare(), ok: Store.versions.length > 0 },
       { label: 'Ask AI', icon: 'sparkle', kbd: `${MOD}J`, run: () => { AI.setMode('ask'); AI.focus(); }, ok: true },
@@ -7608,8 +7618,125 @@ const IO = {
   async copyMermaid() { try { await navigator.clipboard.writeText(this.mermaidText()); Toast.show('Mermaid copied', 'ok'); } catch (_) { Toast.show('Clipboard is blocked here. Use Download .mmd instead.', 'warn'); } },
   downloadMermaid() { this.download(`${this.fileBase()}.mmd`, new Blob([this.mermaidText() + '\n'], { type: 'text/plain' })); Toast.show('Downloaded .mmd', 'ok'); },
   exportJSON() {
-    const data = { format: 'flowblocks.graphir', formatVersion: 1, exportedAt: new Date().toISOString(), graph: Store.graph, versions: Store.versions, headVersionId: Store.headVersionId };
+    const data = {
+      format: 'flowblocks.graphir',
+      formatVersion: 1,
+      exportedAt: new Date().toISOString(),
+      apiKey: Settings.getKey() || '',
+      settings: Settings._load(),
+      graph: Store.graph,
+      versions: Store.versions,
+      headVersionId: Store.headVersionId,
+      viewports: Store.viewports || {}
+    };
     this.download(`${this.fileBase()}.flowblocks.json`, new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); Toast.show('Exported GraphIR JSON', 'ok');
+  },
+  async exportCompleteJSON() {
+    try {
+      const allProjects = await DB.all();
+      const projectsMap = new Map();
+      for (const p of allProjects) projectsMap.set(p.id, p);
+      if (Store.graph) {
+        const curRec = Store.record();
+        if (curRec && curRec.id) projectsMap.set(curRec.id, curRec);
+      }
+      const chats = {};
+      for (const p of projectsMap.values()) {
+        const msgs = ChatStore.messages(p.id);
+        if (msgs && msgs.length) chats[p.id] = msgs;
+      }
+      const defChat = ChatStore.messages('default');
+      if (defChat && defChat.length) chats['default'] = defChat;
+
+      const memories = {
+        global: MemoryStore.globalFacts(),
+        projects: {}
+      };
+      for (const p of projectsMap.values()) {
+        const pf = MemoryStore.projectFacts(p.id);
+        if (pf && pf.length) memories.projects[p.id] = pf;
+      }
+
+      const backup = {
+        format: 'flowblocks.complete_backup',
+        formatVersion: 1,
+        exportedAt: new Date().toISOString(),
+        apiKey: Settings.getKey() || '',
+        settings: Settings._load(),
+        currentProjectId: Store.graph ? Store.graph.project.id : null,
+        projects: Array.from(projectsMap.values()),
+        chats,
+        memories
+      };
+
+      const name = `${this.fileBase()}-complete-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      this.download(name, new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
+      Toast.show('Exported complete backup with API key', 'ok');
+    } catch (err) {
+      FB.log('ERROR', 'export_complete_failed', { err: String(err && err.message || err) });
+      Toast.show('Failed to export complete backup.', 'error');
+    }
+  },
+  openCompleteFile() {
+    const f = h('input', { type: 'file', accept: '.json' });
+    f.onchange = async () => {
+      const file = f.files[0]; if (!file) return;
+      const text = await file.text();
+      this.importCompleteJSON(text);
+    };
+    f.click();
+  },
+  async importCompleteJSON(text) {
+    try {
+      const data = JSON.parse(text);
+      if (data.format !== 'flowblocks.complete_backup' && !data.projects && !data.apiKey && !data.settings) {
+        return this.importJSON(text);
+      }
+      if (typeof data.apiKey === 'string' && data.apiKey.trim()) {
+        Settings.setKey(data.apiKey.trim(), true);
+      }
+      if (data.settings && typeof data.settings === 'object') {
+        for (const [k, v] of Object.entries(data.settings)) {
+          Settings.set(k, v);
+        }
+        Settings.applyTheme();
+        Settings.applyUiFontSize();
+        Settings.applyCanvasTypography();
+      }
+      if (data.chats && typeof data.chats === 'object') {
+        for (const [pid, msgs] of Object.entries(data.chats)) {
+          if (Array.isArray(msgs)) ChatStore._write(pid, { messages: msgs });
+        }
+      }
+      if (data.memories && typeof data.memories === 'object') {
+        if (Array.isArray(data.memories.global)) MemoryStore._writeGlobal({ facts: data.memories.global });
+        if (data.memories.projects && typeof data.memories.projects === 'object') {
+          for (const [pid, facts] of Object.entries(data.memories.projects)) {
+            if (Array.isArray(facts)) MemoryStore._writeProject(pid, { facts });
+          }
+        }
+      }
+      let count = 0;
+      const projects = Array.isArray(data.projects) ? data.projects : [];
+      for (const p of projects) {
+        if (p && p.id && p.graph) {
+          await DB.put(p);
+          count++;
+        }
+      }
+      const targetId = data.currentProjectId || (projects.length ? projects[0].id : null);
+      if (targetId && (await DB.get(targetId))) {
+        await Home.open(targetId);
+      } else if (projects.length) {
+        await Home.open(projects[0].id);
+      } else if (Store.graph) {
+        Canvas.render();
+      }
+      Toast.show(`Restored complete backup (${count} project${count === 1 ? '' : 's'}, settings & API key)`, 'ok');
+    } catch (err) {
+      FB.log('ERROR', 'import_complete_failed', { err: String(err && err.message || err) });
+      Toast.show(err.message || 'Could not restore complete backup JSON.', 'error');
+    }
   },
   buildSVG() {
     const pos = Canvas.pos; if (!pos.size) return null;
@@ -7684,6 +7811,18 @@ const IO = {
   async importJSON(text) {
     try {
       const data = JSON.parse(text);
+      if (data.format === 'flowblocks.complete_backup' || (data.projects && Array.isArray(data.projects))) {
+        return this.importCompleteJSON(text);
+      }
+      if (typeof data.apiKey === 'string' && data.apiKey.trim()) {
+        Settings.setKey(data.apiKey.trim(), true);
+      }
+      if (data.settings && typeof data.settings === 'object') {
+        for (const [k, v] of Object.entries(data.settings)) Settings.set(k, v);
+        Settings.applyTheme();
+        Settings.applyUiFontSize();
+        Settings.applyCanvasTypography();
+      }
       const graph = data.graph || data;
       if (!graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) throw new Error('This file is not a FlowBlocks GraphIR export.');
       const g = Object.assign(FB.emptyGraph(), graph);
@@ -7691,8 +7830,9 @@ const IO = {
       g.metadata = Object.assign({ classDefs: {}, unsupported: [], schema: 1 }, g.metadata || {});
       g.project = Object.assign({}, g.project || {}, { id: FB.uid('prj'), updatedAt: Date.now() });
       g.project.name = (g.project.name || 'Imported system') + (Store.graph ? '' : '');
-      const rec = { id: g.project.id, name: g.project.name, updatedAt: Date.now(), graph: g, versions: Array.isArray(data.versions) ? data.versions : [], headVersionId: data.headVersionId || null, viewports: {} };
-      await DB.put(rec); Home.open(rec.id); Toast.show(`Opened ${g.project.name} as a new project`, 'ok');
+      const rec = { id: g.project.id, name: g.project.name, updatedAt: Date.now(), graph: g, versions: Array.isArray(data.versions) ? data.versions : [], headVersionId: data.headVersionId || null, viewports: data.viewports || {} };
+      await DB.put(rec); Home.open(rec.id);
+      Toast.show(`Opened ${g.project.name} as a new project${data.apiKey ? ' (API key restored)' : ''}`, 'ok');
     } catch (err) { Toast.show(err.message || 'Could not read that JSON file.', 'error'); }
   },
   async loadParsed(r, newProject, name) {
@@ -8860,8 +9000,11 @@ async function boot() {
   $('#btn-export').onclick = (e) => Menu.open(e.currentTarget, [
     { section: 'Export' }, { label: 'Copy Mermaid', fn: () => IO.copyMermaid() }, { label: 'Download .mmd', fn: () => IO.downloadMermaid() },
     { label: 'SVG image', fn: () => IO.exportSVG() }, { label: 'PNG image', fn: () => IO.exportPNG() }, { label: 'GraphIR JSON', fn: () => IO.exportJSON() },
+    { label: 'Complete backup (JSON with API key)', fn: () => IO.exportCompleteJSON() },
     ...(View3D.on ? [{ sep: true }, { section: '3D' }, { label: '3D snapshot (PNG)', fn: () => View3D.snapshot() }, { label: '3D model (GLB)', fn: () => View3D.exportGLB() }] : []),
-    { sep: true }, { section: 'Import' }, { label: 'Paste Mermaid…', fn: () => Sheets.importMermaid() }, { label: 'Open file…', fn: () => IO.openFile(false) }, { label: 'Generate with AI…', fn: () => Sheets.generate() }]);
+    { sep: true }, { section: 'Import' }, { label: 'Paste Mermaid…', fn: () => Sheets.importMermaid() }, { label: 'Open file…', fn: () => IO.openFile(false) },
+    { label: 'Restore complete backup (JSON)…', fn: () => IO.openCompleteFile() },
+    { label: 'Generate with AI…', fn: () => Sheets.generate() }]);
   $('#btn-settings').onclick = () => Sheets.settings();
   $('#btn-search').onclick = () => Palette.open(true);
   $('#btn-help').onclick = () => Sheets.shortcuts();
