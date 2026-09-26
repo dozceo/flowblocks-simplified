@@ -14,11 +14,25 @@ const RAZORPAY_KEY_SECRET = defineSecret('RAZORPAY_KEY_SECRET');
 
 const PLAN_AMOUNTS_PAISE = { pro: 99900, max: 249900 };
 
-function razorpayClient() {
-  return new Razorpay({ key_id: RAZORPAY_KEY_ID.value(), key_secret: RAZORPAY_KEY_SECRET.value() });
+function getSecret(secret, envKey) {
+  try {
+    const val = secret.value();
+    if (val) return val;
+  } catch (_) {}
+  return process.env[envKey] || '';
 }
 
-export const createBillingOrder = onCall({ region: 'us-central1', secrets: [RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET] }, async (request) => {
+function razorpayClient() {
+  const key_id = getSecret(RAZORPAY_KEY_ID, 'RAZORPAY_KEY_ID');
+  const key_secret = getSecret(RAZORPAY_KEY_SECRET, 'RAZORPAY_KEY_SECRET');
+  return new Razorpay({ key_id, key_secret });
+}
+
+export const createBillingOrder = onCall({
+  region: 'us-central1',
+  cors: true,
+  secrets: [RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET]
+}, async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Sign in required.');
   }
@@ -61,7 +75,11 @@ export const createBillingOrder = onCall({ region: 'us-central1', secrets: [RAZO
   return { orderId: order.id, amount, currency: 'INR', plan };
 });
 
-export const verifyPayment = onCall({ region: 'us-central1', secrets: [RAZORPAY_KEY_SECRET] }, async (request) => {
+export const verifyPayment = onCall({
+  region: 'us-central1',
+  cors: true,
+  secrets: [RAZORPAY_KEY_SECRET]
+}, async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Sign in required.');
   }
@@ -71,8 +89,9 @@ export const verifyPayment = onCall({ region: 'us-central1', secrets: [RAZORPAY_
     throw new HttpsError('invalid-argument', 'Missing payment verification details.');
   }
 
+  const keySecret = getSecret(RAZORPAY_KEY_SECRET, 'RAZORPAY_KEY_SECRET');
   const expectedSignature = crypto
-    .createHmac('sha256', RAZORPAY_KEY_SECRET.value())
+    .createHmac('sha256', keySecret)
     .update(`${razorpay_order_id}|${razorpay_payment_id}`)
     .digest('hex');
 
