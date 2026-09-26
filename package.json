@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "emulators": "firebase emulators:start --project demo-flowblocks",
+    "test": "npm run test:rules",
     "test:rules": "node --test tests/firestore.rules.test.mjs",
     "test:rules:isolated": "firebase emulators:exec --only firestore --project demo-flowblocks \"node --test tests/firestore.rules.test.mjs\""
   },
