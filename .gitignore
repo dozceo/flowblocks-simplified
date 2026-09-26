@@ -13,3 +13,4 @@ dist/
 .env.local
 functions/.env
 functions/.env.local
+.firebase/
