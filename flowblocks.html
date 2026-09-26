@@ -72,7 +72,7 @@
   --canvas-port-size: 11.5px;
   --canvas-blk-pad-x: 14px;
   --canvas-blk-pad-y: 10px;
-  --canvas-blk-radius: 12px;
+  --canvas-blk-radius: 14px;
   --canvas-blk-gap: 3px;
   --canvas-glyph-mt: 1.5px;
   --canvas-badge-h: 14px;
@@ -143,7 +143,7 @@ svg.i.lg { width: 18px; height: 18px; }
   font-size: 13px; font-weight: 500; transition: background var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
 .btn:hover { background: var(--fill); }
-.btn:active { transform: scale(0.97); }
+.btn:active { transform: scale(0.96); }
 .btn:disabled { opacity: 0.4; pointer-events: none; }
 .btn.primary { background: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { background: var(--accent-hover); }
@@ -201,7 +201,8 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
 .toolbar .spacer { flex: 1; }
 .toolbar .tb-group { display: flex; align-items: center; gap: 2px; }
 .toolbar .tb-sep { width: 0.5px; height: 20px; background: var(--sep-strong); margin: 0 6px; }
-.toolbar .tb-btn { display: inline-flex; align-items: center; width: auto; padding: 0 8px; gap: 6px; font-size: 12.5px; font-weight: 500; }
+.toolbar .tb-btn { display: inline-flex; align-items: center; width: auto; padding: 0 9px; gap: 7px; font-size: 12.5px; font-weight: 500; }
+.toolbar .tb-btn .lbl { white-space: nowrap; letter-spacing: 0; word-spacing: 0.06em; }
 .toolbar .search-pill {
   display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; width: 200px; border-radius: var(--r-sm);
   background: var(--fill-2); color: var(--label-3); border: 0; cursor: default; font-size: 13px;
@@ -216,8 +217,8 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
   width: var(--sidebar-w); flex: none; display: flex; flex-direction: column; min-height: 0;
   background: var(--window); border-right: 0.5px solid var(--sep); position: relative;
 }
-.sidebar .seg { margin: 10px 12px 8px; }
-.sidebar .seg button { padding: 0 4px; font-size: 11.5px; }
+.sidebar .seg { margin: 10px 12px 8px; gap: 3px; }
+.sidebar .seg button { padding: 0 6px; font-size: 11.5px; letter-spacing: 0; }
 .side-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 8px 16px; }
 .side-body::-webkit-scrollbar, .inspector::-webkit-scrollbar { width: 8px; }
 .side-body::-webkit-scrollbar-thumb, .inspector::-webkit-scrollbar-thumb { background: var(--fill); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
@@ -314,8 +315,8 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
 @keyframes ctxIn { from { opacity: 0; filter: blur(2px); scale: 0.9; } to { opacity: 1; filter: none; scale: 1; } }
 @keyframes ctxOut { from { opacity: 0; filter: blur(2px); scale: 1.08; } to { opacity: 1; filter: none; scale: 1; } }
 .edges-svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
-.edges-svg .e-hit { stroke: transparent; stroke-width: 14; fill: none; pointer-events: stroke; cursor: default; }
-.edges-svg .e-path { stroke: var(--e-color, var(--edge)); stroke-width: 1.5; fill: none; transition: stroke var(--t-fast); }
+.edges-svg .e-hit { stroke: transparent; stroke-width: 18; fill: none; pointer-events: stroke; cursor: default; }
+.edges-svg .e-path { stroke: var(--e-color, var(--edge)); stroke-width: 1.7; fill: none; transition: stroke var(--t-fast), opacity var(--t-fast); }
 .edges-svg g.e:hover .e-path { stroke: var(--edge-strong); }
 .edges-svg g.e.sel .e-path { stroke: var(--accent); stroke-width: 2; }
 .edges-svg g.e.dotted .e-path { stroke-dasharray: 4 4; }
@@ -327,6 +328,9 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
 .edges-svg g.e.modified .e-path { stroke: var(--orange); stroke-width: 2; }
 .edges-svg g.e.hl .e-path { stroke: var(--accent); }
 .edges-svg g.e.dim { opacity: 0.25; }
+.edges-svg g.e.tip .e-path { stroke: var(--accent); stroke-width: 2.25; }
+.stage.has-edge-tip .edges-svg g.e:not(.tip):not(.sel) { opacity: 0.28; transition: opacity var(--t-fast) var(--ease); }
+.blk.tip-end { box-shadow: 0 0 0 2px var(--accent), var(--block-shadow-hover); }
 .edges-svg .e-path.draw { animation: drawIn 360ms var(--ease) both; }
 @keyframes drawIn { from { stroke-dashoffset: var(--len); stroke-dasharray: var(--len); } to { stroke-dashoffset: 0; stroke-dasharray: var(--len); } }
 .edges-svg .temp { stroke: var(--accent); stroke-width: 2; fill: none; stroke-dasharray: 5 4; }
@@ -599,6 +603,52 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
 
 /* overlays in screen space */
 .overlay { position: absolute; inset: 0; pointer-events: none; }
+.hover-card {
+  position: absolute; z-index: 40; min-width: 208px; max-width: 280px;
+  padding: 10px 12px 11px; border-radius: var(--r-lg);
+  background: var(--material-strong); box-shadow: var(--pop-shadow);
+  backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+  pointer-events: none; color: var(--label);
+  opacity: 0; transform: translateY(6px); filter: blur(4px);
+  transition-property: opacity, transform, filter;
+  transition-duration: var(--t-med); transition-timing-function: var(--ease);
+}
+.hover-card.show { opacity: 1; transform: translateY(0); filter: blur(0); }
+.hover-card .hc-kicker {
+  font-size: 10.5px; font-weight: 600; color: var(--label-3);
+  letter-spacing: 0.04em; text-transform: uppercase;
+}
+.hover-card .hc-title {
+  margin-top: 3px; font-family: var(--font-display); font-size: 14px; font-weight: 650;
+  letter-spacing: -0.015em; line-height: 1.25; text-wrap: balance;
+}
+.hover-card .hc-arrow { color: var(--label-3); font-weight: 500; padding: 0 4px; }
+.hover-card .hc-meta {
+  display: flex; flex-wrap: wrap; gap: 5px 8px; margin-top: 8px;
+  font-size: 11.5px; color: var(--label-2);
+}
+.hover-card .hc-chip {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px;
+  border-radius: var(--r-xs); background: var(--fill-2); color: var(--label-2);
+}
+.hover-card .hc-note {
+  margin-top: 8px; font-size: 12px; line-height: 1.4; color: var(--label-2);
+  text-wrap: pretty;
+}
+.hover-card .hc-ends { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.hover-card .hc-end {
+  display: flex; align-items: baseline; gap: 6px; min-width: 0;
+  font-size: 12px; color: var(--label);
+}
+.hover-card .hc-end b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hover-card .hc-end span { flex: none; font-size: 10.5px; color: var(--label-3); text-transform: uppercase; letter-spacing: 0.03em; }
+.hover-card.show .hc-meta, .hover-card.show .hc-note, .hover-card.show .hc-ends {
+  transition-property: opacity, filter; transition-duration: var(--t-med); transition-timing-function: var(--ease); transition-delay: 80ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hover-card { transition: opacity 1ms; transform: none; filter: none; }
+  .hover-card.show .hc-meta, .hover-card.show .hc-note, .hover-card.show .hc-ends { transition: none; }
+}
 .marquee { position: absolute; border-radius: 3px; background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .ghost-blk { position: absolute; transform: translate(-50%, -50%); padding: 10px 14px; min-width: 140px; border-radius: 12px; background: var(--surface); box-shadow: 0 0 0 1.5px var(--accent), 0 8px 24px rgba(0,0,0,0.12); opacity: 0.75; font-weight: 600; color: var(--label-3); pointer-events: none; }
 .ghost-input { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; animation: blkIn 200ms var(--spring) both; }
@@ -753,7 +803,7 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
 .insp-head .ih-icon { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--surface); box-shadow: var(--block-shadow); color: var(--label-2); flex: none; }
 .insp-head .ih-icon.module { color: var(--accent); }
 .insp-head .ih-title { font-family: var(--font-display); font-size: 15px; font-weight: 600; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.insp-head .ih-sub { font-size: 11.5px; color: var(--label-2); }
+.insp-head .ih-sub { font-size: 11.5px; color: var(--label-2); word-spacing: 0.04em; letter-spacing: 0; }
 .group-h { font-size: 11px; font-weight: 600; color: var(--label-3); margin: 16px 6px 6px; display: flex; align-items: center; justify-content: space-between; }
 .group-h:first-child { margin-top: 0; }
 .inset { background: var(--surface); border-radius: var(--r-md); box-shadow: 0 0 0 0.5px var(--sep); }
@@ -1026,7 +1076,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.18); animation: fadeIn 160ms var(
 .stage.v3d .v3d-host { display: block; }
 .stage.v3d .v3d-host.shown { opacity: 1; }
 .stage.v3d-live #world, .stage.v3d-live #grid { visibility: hidden; }
-.stage.v3d .zoom-ctl, .stage.v3d .minimap, .stage.v3d .empty, .stage.v3d .ctx-bar { display: none !important; }
+.stage.v3d .zoom-ctl, .stage.v3d .minimap, .stage.v3d .empty, .stage.v3d .ctx-bar, .stage.v3d .hover-card { display: none !important; }
 .v3d-host canvas { display: block; width: 100%; height: 100%; outline: none; cursor: grab; touch-action: none; }
 .v3d-host canvas.hover { cursor: pointer; }
 .v3d-host canvas.grabbing { cursor: grabbing; }
@@ -1043,7 +1093,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.18); animation: fadeIn 160ms var(
 .v3d-tour input[type="range"] { width: 90px; accent-color: var(--accent); }
 .v3d-tour input[type="range"]:disabled { opacity: .4; }
 .v3d-info { position: absolute; left: 12px; top: 12px; z-index: 7; width: min(300px, calc(100% - 24px)); padding: 12px 14px; border-radius: 12px; background: var(--material); box-shadow: 0 0 0 0.5px var(--sep); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); font-size: 12.5px; line-height: 1.45; }
-.v3d-prefs { position: absolute; top: 52px; right: 12px; z-index: 7; width: min(230px, calc(100% - 24px)); padding: 12px 14px; border-radius: 12px; background: var(--material); box-shadow: 0 0 0 0.5px var(--sep); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); font-size: 12px; display: flex; flex-direction: column; gap: 10px; }
+.v3d-prefs { position: absolute; top: 52px; right: 12px; z-index: 7; width: min(248px, calc(100% - 24px)); padding: 12px 14px; border-radius: 12px; background: var(--material); box-shadow: 0 0 0 0.5px var(--sep); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); font-size: 12px; display: flex; flex-direction: column; gap: 10px; }
 .v3d-prefs.hidden { display: none; }
 .v3d-prefs label { display: flex; flex-direction: column; gap: 4px; }
 .v3d-pref-lbl { display: flex; justify-content: space-between; color: var(--label-2); }
@@ -1146,7 +1196,10 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.18); animation: fadeIn 160ms var(
           <div id="nodes"></div>
           <div id="labels"></div>
         </div>
-        <div class="overlay" id="overlay"><div class="ctx-bar hidden" id="ctxbar" role="toolbar" aria-label="Selection actions"></div></div>
+        <div class="overlay" id="overlay">
+          <div class="ctx-bar hidden" id="ctxbar" role="toolbar" aria-label="Selection actions"></div>
+          <div class="hover-card hidden" id="hover-card" role="tooltip"></div>
+        </div>
         <nav class="crumbs hidden" id="crumbs" aria-label="Module path"></nav>
         <div id="banner"></div>
         <div class="zoom-ctl" role="group" aria-label="Zoom and canvas font size">
@@ -1243,34 +1296,164 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.18); animation: fadeIn 160ms var(
 /** @typedef {{id:string, name:string, mermaidId:string, nodeIds:string[], parentGroupId:(string|null), parent:(string|null), color?:string, shadow?:boolean}} FBGroup */
 /** @typedef {{id:string, nodeId:string, name:string, collapsed:boolean, masterModuleId:(string|null), linked:boolean, moduleVersion:number, sourceModuleId:(string|null), locked?:boolean}} FBModule */
 /** @typedef {{id:string, kind:'note'|'decision'|'assumption'|'risk', title:string, body:string, targetType:'node'|'edge'|'module'|'version'|'project', targetId:(string|null), createdVersion:string, createdAt:number}} FBNote */
-/** @typedef {{project:{id:string,name:string,createdAt:number,updatedAt:number}, board:{direction:string, arrowStyle?:'curved'|'straight'}, nodes:FBNode[], edges:FBEdge[], groups:FBGroup[], modules:FBModule[], notes:FBNote[], metadata:{classDefs:Object<string,string>, unsupported:string[], schema:number, layerColors?:Object<string,string>, view3dPrefs?:{gap?:number,particleSpeed?:number,plateOpacity?:number,lighting?:'soft'|'dramatic'}, tourOrder?:string[]}}} GraphIR */
+/** @typedef {{project:{id:string,name:string,createdAt:number,updatedAt:number}, board:{direction:string, arrowStyle?:'curved'|'straight'}, nodes:FBNode[], edges:FBEdge[], groups:FBGroup[], modules:FBModule[], notes:FBNote[], metadata:{classDefs:Object<string,string>, unsupported:string[], schema:number, layerColors?:Object<string,string>, view3dPrefs?:{gap?:number,particleSpeed?:number,plateOpacity?:number,lighting?:'soft'|'dramatic',atmosphere?:'off'|'calm'|'rich'}, tourOrder?:string[]}}} GraphIR */
 
 const FB = {};
 
 /* ---------- ids & utils ---------- */
 FB.uid = (p) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+/** Ephemeral runtime keys that must never be cloned or persisted on GraphIR. */
+FB.EPHEMERAL_KEYS = { __idx: true };
+
+/** Walk a value and report paths that structuredClone cannot copy (Proxy, DOM,
+ * functions, Window). Used only after a clone failure, for diagnostics. */
+FB.unclonableKeys = (o, prefix, seen, out) => {
+  prefix = prefix || '';
+  seen = seen || new WeakSet();
+  out = out || [];
+  if (out.length >= 24) return out;
+  if (o == null || typeof o !== 'object') {
+    if (typeof o === 'function') out.push(prefix || '(function)');
+    return out;
+  }
+  if (seen.has(o)) return out;
+  seen.add(o);
+  try { if (typeof structuredClone === 'function') structuredClone(o); return out; } catch (_) { /* inspect children */ }
+  let childFailed = false;
+  const keys = Array.isArray(o) ? o.map((_, i) => i) : Object.keys(o);
+  for (const k of keys) {
+    if (out.length >= 24) break;
+    const path = Array.isArray(o) ? `${prefix}[${k}]` : (prefix ? prefix + '.' + k : String(k));
+    const v = o[k];
+    if (typeof v === 'function') { out.push(path); childFailed = true; continue; }
+    if (v && typeof v === 'object') {
+      const before = out.length;
+      FB.unclonableKeys(v, path, seen, out);
+      if (out.length > before) childFailed = true;
+    }
+  }
+  if (!childFailed) out.push(prefix || '(root)');
+  return out;
+};
+
+/** Last-resort GraphIR copy: keep every JSON-safe field (including unknown
+ * user data such as z/align/notes) and drop only non-cloneable values. */
+FB.cloneSanitized = (o) => {
+  const seen = new WeakMap();
+  const dropped = [];
+  const walk = (v, path) => {
+    if (v == null) return v;
+    const t = typeof v;
+    if (t === 'string' || t === 'number' || t === 'boolean') return v;
+    if (t !== 'object') { dropped.push(path || t); return undefined; }
+    if (seen.has(v)) return seen.get(v);
+    if (typeof Node !== 'undefined' && v instanceof Node) { dropped.push(path || 'Node'); return undefined; }
+    if (v instanceof Map || v instanceof Set || v instanceof WeakMap || v instanceof WeakSet) { dropped.push(path || v.constructor.name); return undefined; }
+    if (Array.isArray(v)) {
+      const arr = [];
+      seen.set(v, arr);
+      for (let i = 0; i < v.length; i++) arr.push(walk(v[i], path + '[' + i + ']'));
+      return arr;
+    }
+    const out = {};
+    seen.set(v, out);
+    for (const k of Object.keys(v)) {
+      if (FB.EPHEMERAL_KEYS[k] || (k.charAt(0) === '_' && k.charAt(1) === '_')) { dropped.push(path ? path + '.' + k : k); continue; }
+      try {
+        const c = walk(v[k], path ? path + '.' + k : k);
+        if (c !== undefined || v[k] == null) out[k] = v[k] == null ? v[k] : c;
+      } catch (_) { dropped.push(path ? path + '.' + k : k); }
+    }
+    return out;
+  };
+  const result = walk(o, '');
+  if (dropped.length) FB.log('WARN', 'clone_sanitized', { keys: dropped.slice(0, 24) });
+  return result;
+};
+
+/** JSON round-trip that preserves GraphIR fields and strips ephemeral indexes.
+ * Proxies stringify through their targets, so this also de-proxies a draft. */
+FB.cloneData = (o) => {
+  const dropped = [];
+  const replacer = (key, value) => {
+    if (FB.EPHEMERAL_KEYS[key] || (key && key.charAt(0) === '_' && key.charAt(1) === '_')) { dropped.push(key); return undefined; }
+    if (typeof value === 'function') { dropped.push(key || '(function)'); return undefined; }
+    if (value instanceof Map || value instanceof Set || value instanceof WeakMap || value instanceof WeakSet) {
+      dropped.push(key || (value.constructor && value.constructor.name) || 'collection');
+      return undefined;
+    }
+    return value;
+  };
+  try {
+    const json = JSON.stringify(o, replacer);
+    if (dropped.length) FB.log('WARN', 'clone_sanitized', { keys: dropped.slice(0, 24) });
+    return JSON.parse(json);
+  } catch (err) {
+    FB.log('WARN', 'clone_json_failed', { err: String(err), keys: dropped.slice(0, 24) });
+    return FB.cloneSanitized(o);
+  }
+};
+
 /** Fast, data-only clone for GraphIR. Structured cloning avoids allocating a
- * second JSON string for every normal canvas edit on large systems. */
+ * second JSON string for every normal canvas edit on large systems. If the
+ * value holds a Proxy / DOM / function, fall back to a sanitizing copy so
+ * serialize and persist never hard-fail. */
 FB.clone = (o) => {
-  if (typeof structuredClone === 'function') return structuredClone(o);
-  return JSON.parse(JSON.stringify(o));
+  if (o && typeof o === 'object') {
+    if (o.__idx) delete o.__idx;
+    if (o.graph && o.graph.__idx) delete o.graph.__idx;
+  }
+  if (typeof structuredClone === 'function') {
+    try { return structuredClone(o); }
+    catch (err) {
+      const keys = FB.unclonableKeys(o);
+      FB.log('WARN', 'clone_structured_failed', { err: String(err && err.message || err), keys });
+      return FB.cloneData(o);
+    }
+  }
+  return FB.cloneData(o);
 };
 
 /** Run a draft through a lazy proxy and report whether a mutation actually
  * happened. Store.commit uses this to skip expensive whole-graph string
- * comparisons after edits. The returned draft remains a normal GraphIR value. */
+ * comparisons after edits. The returned draft remains a normal GraphIR value.
+ * Sets deep-unwrap Proxies: `g.nodes = g.nodes.filter(...)` would otherwise
+ * store Proxy objects that structuredClone cannot persist. */
 FB.trackMutation = (root, onChange) => {
   const cached = new WeakMap();
   const rawByProxy = new WeakMap();
   const objectLike = (v) => v && typeof v === 'object';
   const unwrap = (v) => rawByProxy.get(v) || v;
+  const unwrapDeep = (v, seen) => {
+    v = unwrap(v);
+    if (!objectLike(v)) return v;
+    seen = seen || new WeakSet();
+    if (seen.has(v)) return v;
+    seen.add(v);
+    if (Array.isArray(v)) {
+      let changed = false;
+      const out = new Array(v.length);
+      for (let i = 0; i < v.length; i++) {
+        const u = unwrapDeep(v[i], seen);
+        out[i] = u;
+        if (u !== v[i]) changed = true;
+      }
+      return changed ? out : v;
+    }
+    for (const k of Object.keys(v)) {
+      const cur = v[k];
+      const u = unwrapDeep(cur, seen);
+      if (u !== cur) v[k] = u;
+    }
+    return v;
+  };
   const wrap = (target) => {
     if (!objectLike(target)) return target;
     const hit = cached.get(target); if (hit) return hit;
     const proxy = new Proxy(target, {
       get(obj, key, receiver) { return wrap(Reflect.get(obj, key, receiver)); },
       set(obj, key, value, receiver) {
-        const next = unwrap(value);
+        const next = unwrapDeep(value);
         if (obj[key] !== next) onChange();
         return Reflect.set(obj, key, next, receiver);
       },
@@ -1282,7 +1465,7 @@ FB.trackMutation = (root, onChange) => {
     cached.set(target, proxy); rawByProxy.set(proxy, target);
     return proxy;
   };
-  return { draft: wrap(root), unwrap };
+  return { draft: wrap(root), unwrap: unwrapDeep };
 };
 FB.now = () => Date.now();
 FB.clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -3740,6 +3923,7 @@ const ICONS = {
   collapse: 'M7 3.5v3.5H3.5M13 3.5v3.5h3.5M7 16.5V13H3.5M13 16.5V13h3.5',
   expand: 'M3.5 7V3.5H7M16.5 7V3.5H13M3.5 13v3.5H7M16.5 13v3.5H13',
   fit: 'M3.5 7V4.5a1 1 0 0 1 1-1H7M13 3.5h2.5a1 1 0 0 1 1 1V7M16.5 13v2.5a1 1 0 0 1-1 1H13M7 16.5H4.5a1 1 0 0 1-1-1V13',
+  orbit: 'M4 10a6 6 0 0 1 10.2-4.2M14.4 4.2l.3 2.5-2.4-.7M16 10a6 6 0 0 1-10.2 4.2M5.6 15.8l-.3-2.5 2.4.7',
   minus: 'M4 10h12',
   code: 'M7 6 3 10l4 4M13 6l4 4-4 4',
   tree: 'M4 4.5h5M4 10h5M4 15.5h5M11.5 4.5h4.5M11.5 10h4.5M11.5 15.5h4.5',
@@ -3780,7 +3964,7 @@ const Toast = {
 
 /* ---------- settings (non-sensitive → localStorage; API key → sessionStorage) ---------- */
 const Settings = {
-  _d: { theme: 'system', model: 'gemini-2.5-flash', sidebarW: 284, sidebarTab: 'structure', rememberKey: false, lastProject: null, canvasFontSize: 13, canvasFontAlign: 'auto', canvasBoxFit: 'normal', uiFontSize: 13, arrowStyle: 'curved', magneticRepulsion: true },
+  _d: { theme: 'system', model: 'gemini-2.5-flash', sidebarW: 284, sidebarTab: 'structure', rememberKey: false, lastProject: null, canvasFontSize: 13, canvasFontAlign: 'auto', canvasBoxFit: 'normal', uiFontSize: 13, arrowStyle: 'curved', magneticRepulsion: true, v3dAtmosphere: 'calm', v3dOrbit: false },
   _cache: null,
   _load() {
     if (!this._cache) {
@@ -3837,8 +4021,8 @@ const Settings = {
     root.style.setProperty('--canvas-blk-pad-y', `${padY}px`);
     root.style.setProperty('--canvas-blk-pad-x', `${padX}px`);
 
-    // Proportional border radius: gentle curve from ~10px to ~22px
-    const radius = Math.round(FB.clamp(fs * 0.92, 8, 22));
+    // Card radius: ~14px at 13px type, growing with canvas font
+    const radius = Math.round(FB.clamp(fs * 1.08, 12, 24));
     root.style.setProperty('--canvas-blk-radius', `${radius}px`);
 
     // Internal gap between title and meta scales with font
@@ -4526,7 +4710,10 @@ const Store = {
     if (typeof Canvas !== 'undefined' && Canvas.edgeCache) Canvas.edgeCache.clear();
     this.emit({ kind: 'load', changes: ['structure', 'connections', 'hierarchy', 'positions', 'labels'] });
   },
-  record() { return { id: this.graph.project.id, name: this.graph.project.name, updatedAt: this.graph.project.updatedAt, graph: this.graph, versions: this.versions, headVersionId: this.headVersionId, viewports: this.viewports, memoryVersions: this.memoryVersions, _skipVersionBlobs: !this._versionsDirty }; },
+  record() {
+    if (this.graph && this.graph.__idx) delete this.graph.__idx;
+    return { id: this.graph.project.id, name: this.graph.project.name, updatedAt: this.graph.project.updatedAt, graph: this.graph, versions: this.versions, headVersionId: this.headVersionId, viewports: this.viewports, memoryVersions: this.memoryVersions, _skipVersionBlobs: !this._versionsDirty };
+  },
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); },
   emit(evt) { for (const fn of this.listeners) { try { fn(evt); } catch (err) { FB.log('ERROR', 'listener_failed', { err: String(err && err.stack || err) }); } } },
   pushHistory(entry, clearRedo) {
@@ -4567,6 +4754,7 @@ const Store = {
     const tracked = FB.trackMutation(draft, () => { mutated = true; });
     let result;
     try { result = fn(tracked.draft); } catch (err) { FB.log('ERROR', 'mutation_failed', { label, err: String(err && err.stack || err) }); Toast.show(`${label} failed. Your system is unchanged.`, 'error'); return undefined; }
+    if (typeof tracked.unwrap === 'function') tracked.unwrap(draft);
     if (!mutated) return result;
     const change = FB.changeRecord(before, draft);
     if (!change.ops.length) return result;
@@ -4745,6 +4933,7 @@ const Canvas = {
     this.nodesLayer = $('#nodes');
     this.labelsLayer = $('#labels');
     this.overlay = $('#overlay');
+    this.hoverEl = $('#hover-card');
     this.buildMarkers();
     this.bind();
   },
@@ -4839,9 +5028,18 @@ const Canvas = {
   },
   lodLevel(k) {
     const z = k == null ? UI.vp.k : k;
-    if (z < 0.22) return 'overview';
-    if (z < 0.32) return 'capsule';
-    if (z < 0.55) return 'simple';
+    const n = (this.pos && this.pos.size) || (typeof Store !== 'undefined' && Store.graph && Store.graph.nodes && Store.graph.nodes.length) || 0;
+    /* Small and mid-size boards stay on HTML cards even when fit-zoomed out.
+       Overview squares are only for huge graphs at extreme zoom. */
+    if (n <= 220) return z < 0.20 ? 'simple' : 'detail';
+    if (n <= 800) {
+      if (z < 0.14) return 'capsule';
+      if (z < 0.26) return 'simple';
+      return 'detail';
+    }
+    if (z < 0.10) return 'overview';
+    if (z < 0.16) return 'capsule';
+    if (z < 0.28) return 'simple';
     return 'detail';
   },
   rectsIntersect(ax, ay, aw, ah, x1, y1, x2, y2) {
@@ -4969,7 +5167,7 @@ const Canvas = {
   /* ---------- render ---------- */
   render(opts) {
     const o = opts || {};
-    if (o.only === 'selection') { this.applySelectionChrome(); this.drawBulk(); this.positionCtxBar(); return; }
+    if (o.only === 'selection') { this.applySelectionChrome(); this.applyHoverChrome(); this.drawBulk(); this.positionCtxBar(); return; }
     const D = this.display();
     this.D = D; this.readonly = D.readonly;
     const g = D.g; if (!g) return;
@@ -5005,6 +5203,7 @@ const Canvas = {
       this.renderEdges(g, idx, vm, D.status, { cheap: !!o.cheap });
       this.drawBulk();
       this.renderChrome();
+      this.applyHoverChrome();
       if (typeof View3D !== 'undefined' && View3D.on) View3D.onRender();
       return;
     }
@@ -5014,6 +5213,7 @@ const Canvas = {
     this.renderPorts(g, idx, vm);
     this.drawBulk();
     this.renderChrome();
+    this.applyHoverChrome();
     if (typeof View3D !== 'undefined' && View3D.on) View3D.onRender();
   },
   applySelectionChrome() {
@@ -5858,12 +6058,16 @@ const Canvas = {
         c.strokeStyle = sel ? colors.accent : colors.sep;
         c.lineWidth = 1 / UI.vp.k;
         const x = r.x - r.w / 2, y = r.y - r.h / 2;
+        const rad = Math.min(r.w, r.h, Math.max(6 / UI.vp.k, 10));
+        c.beginPath();
         if (lod === 'overview') {
-          const s = Math.max(4 / UI.vp.k, Math.min(r.w, r.h));
-          c.fillRect(r.x - s / 2, r.y - s / 2, s, s);
+          const s = Math.max(8 / UI.vp.k, Math.min(r.w, r.h));
+          const ox = r.x - s / 2, oy = r.y - s / 2;
+          if (c.roundRect) c.roundRect(ox, oy, s, s, Math.min(s / 3, 8 / UI.vp.k));
+          else c.rect(ox, oy, s, s);
+          c.fill();
         } else {
-          c.beginPath();
-          if (c.roundRect) c.roundRect(x, y, r.w, r.h, 8);
+          if (c.roundRect) c.roundRect(x, y, r.w, r.h, rad);
           else c.rect(x, y, r.w, r.h);
           c.fill(); c.stroke();
         }
@@ -5983,8 +6187,12 @@ const Canvas = {
     this.grid.style.backgroundSize = `${gs}px ${gs}px`;
     this.grid.style.backgroundPosition = `${x % gs}px ${y % gs}px`;
     this.grid.style.opacity = k < 0.4 ? 0 : k < 0.6 ? (k - 0.4) * 5 : 1;
-    this.stage.classList.toggle('z-simple', k < 0.5 && k >= 0.3);
-    this.stage.classList.toggle('z-capsule', k < 0.3);
+    const lod = this.lodLevel(k);
+    this.stage.classList.toggle('z-simple', lod === 'simple');
+    this.stage.classList.toggle('z-capsule', lod === 'capsule');
+    this.stage.classList.toggle('z-overview', lod === 'overview');
+    if (this._vpLod !== lod || (this._vpK != null && Math.abs(this._vpK - k) > 0.004)) this.hideHover();
+    this._vpLod = lod; this._vpK = k;
     this.stage.style.setProperty('--inv', Math.min(2.0, 1 / k).toFixed(3));
     const pct = $('#zoom-pct'); if (pct) pct.textContent = `${Math.round(k * 100)}%`;
     if (!this.gesture || this.gesture.kind === 'none') this.positionCtxBar();
@@ -6113,6 +6321,7 @@ const Canvas = {
     this.vpTween = tween(300, (t) => { UI.vp = { x: from.x + (target.x - from.x) * t, y: from.y + (target.y - from.y) * t, k: from.k + (target.k - from.k) * t }; this.applyViewport(); });
   },
   zoomAt(factor, sx, sy) {
+    this.hideHover();
     const k = FB.clamp(UI.vp.k * factor, 0.12, 2.5);
     const f = k / UI.vp.k;
     UI.vp = { x: sx - (sx - UI.vp.x) * f, y: sy - (sy - UI.vp.y) * f, k };
@@ -6129,7 +6338,9 @@ const Canvas = {
     const x1 = Math.min(...all.map((r) => r.x - r.w / 2)), y1 = Math.min(...all.map((r) => r.y - r.h / 2));
     const x2 = Math.max(...all.map((r) => r.x + r.w / 2)), y2 = Math.max(...all.map((r) => r.y + r.h / 2));
     const padB = 150, pad = 70;
-    const k = FB.clamp(Math.min((sw - pad * 2) / (x2 - x1 || 1), (sh - pad - padB) / (y2 - y1 || 1)), 0.15, ids ? 1.25 : 1.1);
+    const n = rs.length;
+    const minK = n <= 60 ? 0.42 : n <= 200 ? 0.28 : n <= 800 ? 0.16 : 0.08;
+    const k = FB.clamp(Math.min((sw - pad * 2) / (x2 - x1 || 1), (sh - pad - padB) / (y2 - y1 || 1)), minK, ids ? 1.25 : 1.1);
     this.setVp({ x: sw / 2 - ((x1 + x2) / 2) * k, y: (sh - padB + pad) / 2 - ((y1 + y2) / 2) * k, k }, animate);
   },
   centerOn(id, animate) {
@@ -6273,6 +6484,137 @@ const Canvas = {
     }
     return best;
   },
+  distToSeg(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+    return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+  },
+  edgeAt(wx, wy) {
+    const tol = 16 / Math.max(0.2, UI.vp.k || 1);
+    let best = null, bd = tol;
+    const geos = this._edgeGeos;
+    if (!geos) return null;
+    for (const rec of geos.values()) {
+      if (!rec || !rec.a || !rec.b || !rec.de) continue;
+      const d = this.distToSeg(wx, wy, rec.a.x, rec.a.y, rec.b.x, rec.b.y);
+      if (d < bd) { bd = d; best = rec; }
+    }
+    return best;
+  },
+  hideHover() {
+    if (this._hoverTimer) { clearTimeout(this._hoverTimer); this._hoverTimer = 0; }
+    this._hoverPending = null;
+    const el = this.hoverEl || (typeof $ === 'function' ? $('#hover-card') : null);
+    if (el) { el.classList.remove('show'); el.classList.add('hidden'); el.innerHTML = ''; }
+    this.hoverTip = null;
+    this.applyHoverChrome();
+  },
+  applyHoverChrome() {
+    const tip = this.hoverTip;
+    const ends = tip && tip.ends ? tip.ends : [];
+    for (const [id, el] of this.els) el.classList.toggle('tip-end', ends.includes(id));
+    for (const [, el] of this.edgeEls) {
+      const eid = el.dataset.edge;
+      const on = !!(tip && tip.kind === 'edge' && tip.id === eid);
+      el.classList.toggle('tip', on);
+      el.classList.toggle('dim', !!(tip && tip.kind === 'edge' && !on));
+    }
+    if (this.stage) this.stage.classList.toggle('has-edge-tip', !!(tip && tip.kind === 'edge'));
+  },
+  placeHoverCard(cx, cy) {
+    const el = this.hoverEl; if (!el || el.classList.contains('hidden')) return;
+    const sr = this.stageRect();
+    const x = cx - sr.left, y = cy - sr.top;
+    const w = el.offsetWidth || 220, h = el.offsetHeight || 80;
+    let left = x + 16, top = y + 18;
+    if (left + w > sr.width - 10) left = x - w - 12;
+    if (top + h > sr.height - 10) top = y - h - 12;
+    el.style.left = Math.max(8, left) + 'px';
+    el.style.top = Math.max(8, top) + 'px';
+  },
+  scheduleHover(kind, id, cx, cy) {
+    if (this.gesture && this.gesture.kind && this.gesture.kind !== 'none') { this.hideHover(); return; }
+    if (!kind || !id) {
+      if (this._hoverTimer) clearTimeout(this._hoverTimer);
+      this._hoverTimer = setTimeout(() => this.hideHover(), 90);
+      return;
+    }
+    if (this.hoverTip && this.hoverTip.kind === kind && this.hoverTip.id === id) {
+      this.placeHoverCard(cx, cy);
+      return;
+    }
+    if (this._hoverTimer) clearTimeout(this._hoverTimer);
+    this._hoverPending = { kind, id, cx, cy };
+    this._hoverTimer = setTimeout(() => {
+      const p = this._hoverPending; this._hoverPending = null; this._hoverTimer = 0;
+      if (p) this.showHover(p.kind, p.id, p.cx, p.cy);
+    }, 180);
+  },
+  showHover(kind, id, cx, cy) {
+    const g = this.D && this.D.g ? this.D.g : (typeof Store !== 'undefined' ? Store.graph : null);
+    if (!g) return;
+    const idx = FB.index(g);
+    const el = this.hoverEl || $('#hover-card');
+    if (!el) return;
+    this.hoverEl = el;
+    const chips = (...xs) => xs.filter(Boolean).map((t) => h('span', { class: 'hc-chip' }, t));
+    const stLbl = { planned: 'Planned', progress: 'In progress', done: 'Done', blocked: 'Blocked' };
+    if (kind === 'node') {
+      const n = idx.nodes.get(id); if (!n) return;
+      const inc = (idx.incoming && idx.incoming.get(id)) || [];
+      const out = (idx.outgoing && idx.outgoing.get(id)) || [];
+      const notes = (idx.notesByTarget && idx.notesByTarget.get(id)) || [];
+      const note = notes[0] ? String(notes[0].title || notes[0].body || '').trim() : '';
+      el.replaceChildren(...[
+        h('div', { class: 'hc-kicker' }, idx.moduleByNode.has(id) ? 'Module' : 'Block'),
+        h('div', { class: 'hc-title' }, n.label || 'Untitled'),
+        h('div', { class: 'hc-meta' }, ...chips(n.type, stLbl[n.status] || n.status, n.owner, `${inc.length + out.length} links`)),
+        note ? h('div', { class: 'hc-note' }, note.length > 110 ? note.slice(0, 108) + '…' : note) : null
+      ].filter(Boolean));
+      this.hoverTip = { kind, id, ends: [id] };
+    } else if (kind === 'edge') {
+      const e = idx.edges.get(id); if (!e) return;
+      const a = idx.nodes.get(e.source), b = idx.nodes.get(e.target);
+      const aName = (a && a.label) || e.source, bName = (b && b.label) || e.target;
+      const title = e.label ? e.label : `${aName} → ${bName}`;
+      el.replaceChildren(...[
+        h('div', { class: 'hc-kicker' }, e.relationshipType || 'Connection'),
+        h('div', { class: 'hc-title' }, title),
+        h('div', { class: 'hc-ends' },
+          h('div', { class: 'hc-end' }, h('span', null, 'From'), h('b', null, aName)),
+          h('div', { class: 'hc-end' }, h('span', null, 'To'), h('b', null, bName))
+        ),
+        e.description ? h('div', { class: 'hc-note' }, e.description.length > 110 ? e.description.slice(0, 108) + '…' : e.description) : null
+      ].filter(Boolean));
+      this.hoverTip = { kind, id, ends: [e.source, e.target] };
+    } else return;
+    el.classList.remove('hidden');
+    requestAnimationFrame(() => el.classList.add('show'));
+    this.placeHoverCard(cx, cy);
+    this.applyHoverChrome();
+  },
+  probeHover(e) {
+    if (this.readonly || (this.gesture && this.gesture.kind && this.gesture.kind !== 'none')) { this.hideHover(); return; }
+    const t = e.target;
+    if (t.closest && t.closest('.crumbs, .zoom-ctl, .minimap, .mode-banner, .ctx-bar, .h-plus, .h-resize, .rename-input, .ghost-input, .port')) {
+      this.scheduleHover(null);
+      return;
+    }
+    const edgeEl = t.closest && (t.closest('.e-hit') || t.closest('.e-label') || t.closest('g.e'));
+    if (edgeEl) {
+      const eid = edgeEl.dataset.edge || (edgeEl.closest('[data-edge]') && edgeEl.closest('[data-edge]').dataset.edge);
+      if (eid) { this.scheduleHover('edge', eid, e.clientX, e.clientY); return; }
+    }
+    const blk = t.closest && t.closest('.blk');
+    if (blk && blk.dataset.id) { this.scheduleHover('node', blk.dataset.id, e.clientX, e.clientY); return; }
+    const w = this.toWorld(e.clientX, e.clientY);
+    const nid = this.nodeAt(w.x, w.y, 4);
+    if (nid) { this.scheduleHover('node', nid, e.clientX, e.clientY); return; }
+    const er = this.edgeAt(w.x, w.y);
+    if (er && er.de) { this.scheduleHover('edge', er.de.edgeId, e.clientX, e.clientY); return; }
+    this.scheduleHover(null);
+  },
 
   /* ---------- interactions ---------- */
   bind() {
@@ -6325,8 +6667,12 @@ const Canvas = {
     }, { passive: false });
 
     st.addEventListener('pointerdown', (e) => this.onDown(e));
+    st.addEventListener('pointerleave', (e) => {
+      if (!e.relatedTarget || !this.stage.contains(e.relatedTarget)) this.hideHover();
+    });
 
     window.addEventListener('pointermove', (e) => {
+      if (!this.gesture || this.gesture.kind === 'none') this.probeHover(e);
       if (!this.gesture || this.gesture.kind === 'none') return;
       this._pendingMove = e;
       if (!this._moveRaf) {
@@ -6381,6 +6727,7 @@ const Canvas = {
   },
 
   onDown(e) {
+    this.hideHover();
     if (e.button === 2) return;
     const t = e.target;
     if (t.closest('.crumbs, .zoom-ctl, .minimap, .mode-banner, .empty-card, .ctx-bar, .ai-dock, .ghost-input, .rename-input')) return;
@@ -10102,6 +10449,10 @@ const Palette = {
       { label: 'Depth: Impact (blast radius of selection)', icon: 'cube', kbd: '3', run: () => View3D.setMode('impact'), ok: View3D.on },
       { label: 'Depth: Diff (compare / AI plan)', icon: 'cube', kbd: '4', run: () => View3D.setMode('diff'), ok: View3D.on },
       { label: 'Toggle 3D flow motion', icon: 'sparkle', kbd: 'P', run: () => View3D.toggleMotion(), ok: View3D.on },
+      { label: '3D atmosphere: Off', icon: 'cube', run: () => View3D.setAtmosphere('off'), ok: View3D.on },
+      { label: '3D atmosphere: Calm', icon: 'cube', run: () => View3D.setAtmosphere('calm'), ok: View3D.on },
+      { label: '3D atmosphere: Rich', icon: 'cube', run: () => View3D.setAtmosphere('rich'), ok: View3D.on },
+      { label: 'Toggle 3D idle orbit', icon: 'cube', run: () => View3D.toggleOrbit(), ok: View3D.on },
       { label: 'Export 3D snapshot (PNG)', icon: 'share', run: () => View3D.snapshot(), ok: View3D.on },
       { label: 'Export 3D model (GLB)', icon: 'share', run: () => View3D.exportGLB(), ok: View3D.on },
       { label: 'Export GraphIR JSON', icon: 'share', run: () => IO.exportJSON(), ok: true },
@@ -10568,9 +10919,9 @@ const Home = {
  * 2D 10k benchmark does not establish 3D performance. Keep this path lazy.
  * ==========================================================================*/
 const View3D = {
-  on: false, busy: false, ready: false, mode: 'layers', motion: true, reduce: false,
-  U: 0.01, GAP: 1.6, FOV: 34,
-  prefs: { gap: 1.6, particleSpeed: 0.9, plateOpacity: 1, lighting: 'soft' },
+  on: false, busy: false, ready: false, mode: 'layers', motion: true, reduce: false, orbit: false,
+  U: 0.01, GAP: 1.6, FOV: 34, LARGE: 400, HUGE: 800,
+  prefs: { gap: 1.6, particleSpeed: 0.9, plateOpacity: 1, lighting: 'soft', atmosphere: 'calm' },
   THREE_URL: 'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js',
   ANIME_URL: 'https://cdn.jsdelivr.net/npm/animejs@4.5.0/dist/bundles/anime.umd.min.js',
   objs: new Map(), edgeObjs: new Map(), frameObjs: new Map(), layerObjs: new Map(),
@@ -10578,7 +10929,7 @@ const View3D = {
   lift: { v: 0 },
   result: null, lastCtx: undefined, autoDiff: null, hoverId: null,
   _raf: 0, _dirty: true, _edgesDirty: true, _flight: null, _liftAnim: null, _loading: null,
-  _fps: { frames: 0, t0: 0, v: 0 }, _t: 0, _last: 0, _tmpC: null,
+  _fps: { frames: 0, t0: 0, v: 0 }, _t: 0, _last: 0, _tmpC: null, _tmpV: null, _shaderOk: true, _heroes: null,
 
   /* ---------------- lifecycle ---------------- */
   toggle() { if (this.on) this.exit(); else this.enter(); },
@@ -10620,8 +10971,16 @@ const View3D = {
     this.on = true; this.lastCtx = UI.ctx; this.autoDiff = null; this._hadDiff = false; this.checkAutoDiff();
     Canvas.stage.classList.add('v3d');
     this.resize();
+    this.orbit = Settings.get('v3dOrbit') === true;
     this.lift.v = 0;
     this.sync(true);
+    if (!this.reduce) {
+      for (const o of this.objs.values()) {
+        o.cur.fade = 0;
+        o.cur.level = Math.max(0, o.tgt.level - 0.42);
+        o.riseDelay = (o.tgt.level || 0) * 0.055;
+      }
+    }
     Object.assign(this.rig, this.cam2D());
     this.renderHud(); this.start();
     requestAnimationFrame(() => this.host.classList.add('shown'));
@@ -10680,19 +11039,31 @@ const View3D = {
     Canvas.stage.append(host);
     if (T.ColorManagement) T.ColorManagement.legacyMode = false;
     renderer.outputEncoding = T.sRGBEncoding;
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = false;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
     this.scene = new T.Scene();
     this.camera = new T.PerspectiveCamera(this.FOV, 1, 0.05, 2000);
     this.hemi = new T.HemisphereLight(0xffffff, 0x444455, 0.9); this.scene.add(this.hemi);
-    this.key = new T.DirectionalLight(0xffffff, 0.7); this.key.position.set(0.35, 1, 0.55); this.scene.add(this.key);
+    this.key = new T.DirectionalLight(0xffffff, 0.85); this.key.position.set(0.45, 1.15, 0.55);
+    this.key.castShadow = false;
+    this.key.shadow.mapSize.set(1024, 1024);
+    this.key.shadow.camera.near = 0.5; this.key.shadow.camera.far = 80;
+    this.key.shadow.bias = -0.0006; this.key.shadow.radius = 3;
+    this.scene.add(this.key); this.scene.add(this.key.target);
+    this.fill = new T.DirectionalLight(0xffffff, 0.28); this.fill.position.set(-0.65, 0.4, -0.2); this.scene.add(this.fill);
+    this.rim = new T.DirectionalLight(0xffffff, 0.32); this.rim.position.set(-0.15, 0.55, -0.9); this.scene.add(this.rim);
+    this.accentPt = new T.PointLight(0xffffff, 0, 28, 2); this.scene.add(this.accentPt);
     this.root = new T.Group(); this.root.rotation.x = -Math.PI / 2; this.scene.add(this.root); // 2D plane becomes the floor, depth becomes height
     this.nodesG = new T.Group(); this.edgesG = new T.Group(); this.framesG = new T.Group(); this.layersG = new T.Group();
     this.root.add(this.layersG, this.framesG, this.edgesG, this.nodesG);
 
     // arrowheads: one instanced draw call
     this.coneGeo = new T.ConeGeometry(0.055, 0.16, 12); this.coneGeo.translate(0, -0.08, 0);
-    this.coneMat = new T.MeshBasicMaterial({ vertexColors: false, transparent: true });
+    this.coneMat = new T.MeshStandardMaterial({ roughness: 0.42, metalness: 0.18, transparent: true, envMapIntensity: 0.25 });
     this.cones = null; this.coneCap = 0;
     // flow particles: one draw call
     const dot = document.createElement('canvas'); dot.width = dot.height = 64;
@@ -10700,8 +11071,9 @@ const View3D = {
     grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.45, 'rgba(255,255,255,0.85)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
     dg.fillStyle = grd; dg.fillRect(0, 0, 64, 64);
     this.dotTex = new T.CanvasTexture(dot);
-    this.pMat = new T.PointsMaterial({ size: 0.11, map: this.dotTex, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true });
+    this.pMat = new T.PointsMaterial({ size: 0.13, map: this.dotTex, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true, blending: T.AdditiveBlending });
     this.points = null; this.particles = [];
+    this.dust = null; this.dustVel = []; this.ground = null; this._tmpV = new T.Vector3();
 
     this.ray = new T.Raycaster(); this.ndc = new T.Vector2();
     this.hud = this.buildHud(); host.append(this.hud.top, this.hud.prefsPanel, this.hud.info, this.hud.sr);
@@ -10775,30 +11147,175 @@ const View3D = {
     const font = this.css('--font-display') || this.css('--font');
     this.font = font || '-apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", system-ui, sans-serif';
     this.renderer.setClearColor(new this.T.Color(th.canvas), 1);
-    this.scene.fog = new this.T.Fog(new this.T.Color(th.canvas), 60, 260);
-    this.hemi.groundColor = new this.T.Color(th.dark ? '#101014' : '#b8b8c4');
+    this.scene.fog = new this.T.FogExp2(new this.T.Color(th.canvas), 0.012);
+    this.hemi.color.set(th.surface);
+    this.hemi.groundColor.set(th.dark ? '#0c0c10' : '#b4b4c0');
+    this.buildEnvMap();
     this.applyLighting();
     this.layerPalette = [th.accent, th.indigo, th.orange, th.green, th.teal, th.red, th.yellow, th.label3];
+  },
+  /** Soft studio environment from theme tokens — Standard/Physical materials pick this up. */
+  buildEnvMap() {
+    if (!this.T || !this.th) return;
+    const T = this.T; const th = this.th;
+    const c = document.createElement('canvas'); c.width = 64; c.height = 32;
+    const g = c.getContext('2d');
+    const grd = g.createLinearGradient(0, 0, 0, 32);
+    grd.addColorStop(0, th.surface2 || th.surface);
+    grd.addColorStop(0.48, th.canvas);
+    grd.addColorStop(1, th.dark ? '#07070a' : '#c8c8d0');
+    g.fillStyle = grd; g.fillRect(0, 0, 64, 32);
+    g.globalAlpha = 0.2; g.fillStyle = th.accent; g.fillRect(0, 0, 64, 9); g.globalAlpha = 1;
+    if (this.envMap) this.envMap.dispose();
+    const tex = new T.CanvasTexture(c);
+    tex.mapping = T.EquirectangularReflectionMapping;
+    tex.encoding = T.sRGBEncoding;
+    this.envMap = tex;
+    this.scene.environment = tex;
+  },
+  /** Off / Calm / Rich — scales lights, particles, shaders. Reduced-motion keeps lights, drops motion. */
+  fxQuality() {
+    const n = (Canvas.vm && Canvas.vm.visible && Canvas.vm.visible.size) || (this.objs ? this.objs.size : 0);
+    const atm = (this.prefs && this.prefs.atmosphere) || 'calm';
+    if (atm === 'off') return { lights: false, shadows: false, rimLight: false, particles: false, dust: 0, fresnel: false, breathe: false, edgeFlow: false, physical: false };
+    const rich = atm === 'rich' && n < this.HUGE;
+    const motionOk = this.motion && !this.reduce;
+    return {
+      lights: true,
+      shadows: rich && n < 200 && !this.reduce,
+      rimLight: rich || n < this.LARGE,
+      particles: motionOk,
+      dust: motionOk ? (n > this.HUGE ? 48 : n > this.LARGE ? 90 : (rich ? 220 : 140)) : 0,
+      fresnel: this._shaderOk !== false && n < this.LARGE,
+      breathe: motionOk && n < this.LARGE,
+      edgeFlow: motionOk && n < this.HUGE,
+      physical: rich && n < this.LARGE
+    };
   },
   /** Pull metadata.view3dPrefs into live state. Cheap — safe to call every sync(). */
   refreshPrefs() {
     const p = (Store.graph && Store.graph.metadata && Store.graph.metadata.view3dPrefs) || {};
+    const savedAtm = p.atmosphere || Settings.get('v3dAtmosphere') || 'calm';
     const prefs = {
       gap: typeof p.gap === 'number' ? FB.clamp(p.gap, 0.6, 4) : 1.6,
       particleSpeed: typeof p.particleSpeed === 'number' ? FB.clamp(p.particleSpeed, 0.1, 3) : 0.9,
       plateOpacity: typeof p.plateOpacity === 'number' ? FB.clamp(p.plateOpacity, 0.2, 2.5) : 1,
       lighting: p.lighting === 'dramatic' ? 'dramatic' : 'soft',
+      atmosphere: savedAtm === 'off' || savedAtm === 'rich' ? savedAtm : 'calm',
     };
-    const changed = !this.prefs || prefs.lighting !== this.prefs.lighting;
+    const changed = !this.prefs || prefs.lighting !== this.prefs.lighting || prefs.atmosphere !== this.prefs.atmosphere;
     this.prefs = prefs; this.GAP = prefs.gap;
     if (changed && this.th) this.applyLighting();
   },
-  /** Hemisphere fill + directional key light intensity for the current lighting preset. */
+  /** Key + fill + rim + optional shadows. Intensities follow lighting preset and atmosphere. */
   applyLighting() {
     if (!this.hemi || !this.th) return;
     const dark = this.th.dark;
-    if (this.prefs.lighting === 'dramatic') { this.hemi.intensity = dark ? 0.4 : 0.55; this.key.intensity = 1.5; }
-    else { this.hemi.intensity = dark ? 0.75 : 0.95; this.key.intensity = 0.7; }
+    const q = this.fxQuality();
+    const dramatic = this.prefs.lighting === 'dramatic';
+    const modeTint = ({ flat: this.th.accent, layers: this.th.indigo, impact: this.th.orange, diff: this.th.teal }[this.mode]) || this.th.accent;
+    const off = !q.lights;
+    this.hemi.intensity = off ? (dark ? 0.7 : 0.78) : dramatic ? (dark ? 0.42 : 0.55) : (dark ? 0.78 : 0.9);
+    this.hemi.color.set(this.th.surface);
+    this.hemi.groundColor.set(dark ? '#0c0c10' : '#b4b4c0');
+    if (this.key) {
+      this.key.intensity = off ? 0.45 : dramatic ? 1.7 : 1.15;
+      this.key.color.set(this.th.surface);
+    }
+    if (this.fill) {
+      this.fill.intensity = off ? 0.12 : dramatic ? 0.2 : 0.38;
+      this.fill.color.set(this.th.canvas);
+    }
+    if (this.rim) {
+      this.rim.intensity = off || !q.rimLight ? 0 : (dramatic ? 0.62 : 0.48);
+      this.rim.color.set(modeTint);
+    }
+    if (this.renderer) {
+      this.renderer.toneMappingExposure = dark ? (dramatic ? 1.02 : 1.12) : (dramatic ? 1.08 : 1.14);
+      this.renderer.shadowMap.enabled = !!q.shadows;
+      if (this.key) this.key.castShadow = !!q.shadows;
+    }
+    if (this.scene && this.scene.fog) this.scene.fog.color.set(this.th.canvas);
+    if (this.pMat) this.pMat.opacity = dark ? 0.95 : 0.8;
+  },
+  attachFresnel(mat) {
+    if (!this.fxQuality().fresnel || this._shaderOk === false) return mat;
+    try {
+      const T = this.T;
+      const uRim = { value: 0.32 };
+      const uRimColor = { value: new T.Color(this.th.accent) };
+      const uPulse = { value: 0 };
+      mat.userData.uRim = uRim; mat.userData.uRimColor = uRimColor; mat.userData.uPulse = uPulse;
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uRim = uRim; shader.uniforms.uRimColor = uRimColor; shader.uniforms.uPulse = uPulse;
+        shader.fragmentShader = 'uniform float uRim;\nuniform vec3 uRimColor;\nuniform float uPulse;\n' + shader.fragmentShader
+          .replace('#include <output_fragment>',
+            'float _fr = pow(1.0 - saturate(dot(normalize(vViewPosition), normalize(normal))), 2.6);\n' +
+            'outgoingLight += uRimColor * (_fr * uRim + uPulse * 0.14);\n' +
+            '#include <output_fragment>');
+      };
+      mat.customProgramCacheKey = () => 'fb_node_fresnel_1';
+    } catch (err) {
+      this._shaderOk = false;
+      FB.log('WARN', 'v3d_shader_fallback', { err: String(err && err.message || err) });
+    }
+    return mat;
+  },
+  makeEdgeMaterial(color) {
+    const T = this.T;
+    const mat = new T.MeshStandardMaterial({
+      color: new T.Color(color), roughness: 0.3, metalness: 0.2, transparent: true,
+      emissive: new T.Color(color), emissiveIntensity: 0.42, envMapIntensity: 0.28
+    });
+    if (!this.fxQuality().edgeFlow || this._shaderOk === false) return mat;
+    try {
+      const uFlow = { value: 0 };
+      mat.userData.uFlow = uFlow;
+      mat.defines = Object.assign({}, mat.defines, { USE_UV: '' });
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uFlow = uFlow;
+        shader.vertexShader = 'varying vec2 vUvFB;\n' + shader.vertexShader.replace('#include <begin_vertex>', 'vUvFB = uv;\n#include <begin_vertex>');
+        shader.fragmentShader = 'varying vec2 vUvFB;\nuniform float uFlow;\n' + shader.fragmentShader.replace(
+          '#include <output_fragment>',
+          'float _dash = 0.62 + 0.38 * smoothstep(0.18, 0.0, abs(fract(vUvFB.x * 5.5 - uFlow) - 0.5));\n' +
+          'outgoingLight *= 0.7 + 0.3 * _dash;\n' +
+          '#include <output_fragment>');
+      };
+      mat.customProgramCacheKey = () => 'fb_edge_flow_1';
+    } catch (err) {
+      this._shaderOk = false;
+      FB.log('WARN', 'v3d_edge_shader_fallback', { err: String(err && err.message || err) });
+    }
+    return mat;
+  },
+  setAtmosphere(v) {
+    if (v !== 'off' && v !== 'calm' && v !== 'rich') return;
+    if (this.prefs.atmosphere === v) return;
+    Settings.set('v3dAtmosphere', v);
+    Store.patchMetadata((m) => { m.view3dPrefs = Object.assign({ gap: 1.6, particleSpeed: 0.9, plateOpacity: 1, lighting: 'soft', atmosphere: 'calm' }, m.view3dPrefs, { atmosphere: v }); });
+    this.prefs.atmosphere = v;
+    this.applyLighting();
+    for (const o of this.objs.values()) o.sig = '';
+    for (const [k, o] of this.edgeObjs) { if (o.mesh) { o.mesh.geometry.dispose(); o.mesh.material.dispose(); this.edgesG.remove(o.mesh); } this.edgeObjs.delete(k); }
+    if (this.on) { this.sync(); this.renderHud(); }
+    Toast.show(v === 'off' ? '3D atmosphere off' : v === 'rich' ? '3D atmosphere: Rich' : '3D atmosphere: Calm');
+  },
+  toggleOrbit() {
+    this.orbit = !this.orbit;
+    Settings.set('v3dOrbit', this.orbit);
+    this.renderHud(); this.requestRender();
+    Toast.show(this.orbit ? 'Slow orbit on' : 'Orbit off');
+  },
+  nudgeToward(id) {
+    if (this.reduce || !this.motion || this.prefs.atmosphere !== 'rich') return;
+    const o = this.objs.get(id); if (!o) return;
+    this.scope.methods.fly({
+      theta: this.rig.theta, phi: this.rig.phi,
+      radius: FB.clamp(this.rig.radius * 0.94, Math.max(4, o.w * 3.2), this.rig.radius),
+      tx: this.rig.tx + (o.tgt.x - this.rig.tx) * 0.16,
+      ty: this.rig.ty + (o.tgt.level * this.GAP - this.rig.ty) * 0.16,
+      tz: this.rig.tz + (-o.tgt.y - this.rig.tz) * 0.16
+    }, 480);
   },
   themeChanged() {
     if (!this.ready) return;
@@ -10868,7 +11385,35 @@ const View3D = {
   applyCamera() {
     this.applyCameraTo(this.camera);
     const r = this.rig;
-    this.scene.fog.near = r.radius * 1.6; this.scene.fog.far = r.radius * 5;
+    if (this.scene.fog) {
+      if (this.scene.fog.isFogExp2) this.scene.fog.density = FB.clamp(0.16 / Math.max(16, r.radius), 0.0028, 0.012);
+      else { this.scene.fog.near = r.radius * 1.35; this.scene.fog.far = r.radius * 4.4; }
+    }
+    this.updateKeyLight();
+  },
+  updateKeyLight() {
+    if (!this.key) return;
+    const r = this.rig; const e = Math.max(10, r.radius * 0.55);
+    this.key.position.set(r.tx + e * 0.45, r.ty + e * 0.95, r.tz + e * 0.4);
+    this.key.target.position.set(r.tx, r.ty, r.tz);
+    this.key.target.updateMatrixWorld();
+    if (this.key.castShadow) {
+      const cam = this.key.shadow.camera;
+      cam.left = -e; cam.right = e; cam.top = e; cam.bottom = -e;
+      cam.near = 0.5; cam.far = e * 4; cam.updateProjectionMatrix();
+    }
+    if (this.accentPt) {
+      const id = UI.sel.nodes.size ? [...UI.sel.nodes][0] : null;
+      const o = id ? this.objs.get(id) : null;
+      if (o && this.prefs.atmosphere !== 'off') {
+        const v = this._tmpV || (this._tmpV = new this.T.Vector3());
+        v.set(o.cur.x, o.cur.y, o.cur.level * this.GAP * this.lift.v + o.depth);
+        this.root.localToWorld(v);
+        this.accentPt.position.copy(v); this.accentPt.position.y += 1.15;
+        this.accentPt.color.set(this.th.accent);
+        this.accentPt.intensity = this.th.dark ? 0.5 : 0.26;
+      } else this.accentPt.intensity = 0;
+    }
   },
   applyCameraTo(camera) {
     const r = this.rig, T = this.T;
@@ -10890,7 +11435,7 @@ const View3D = {
   setMode(mode) {
     if (!FB.depth.MODES.includes(mode) || !this.on) return;
     if (this.autoDiff && mode !== 'diff') this.autoDiff = null;
-    this.mode = mode; this.sync();
+    this.mode = mode; this.applyLighting(); this.sync();
     this.scope.methods.fly(this.fitRig(this.modeAngles()), 1000);
     this.renderHud(); this.saveState();
   },
@@ -10949,8 +11494,62 @@ const View3D = {
     }
     for (const [id, o] of this.objs) if (!seen.has(id)) { this.disposeNode(o); this.objs.delete(id); }
     this.syncFrames(); this.syncLayers(); this.syncEdges(idx);
+    this.syncGround(); this.syncDust(); this.pickHeroes();
     this.updateSr();
     this._edgesDirty = true; this.requestRender();
+  },
+  pickHeroes() {
+    const list = [...this.objs.values()];
+    list.sort((a, b) => (b.sel ? 1 : 0) - (a.sel ? 1 : 0) || (b.isModule ? 1 : 0) - (a.isModule ? 1 : 0) || (b.tgt.level - a.tgt.level));
+    this._heroes = new Set(list.slice(0, 8).map((o) => o.id));
+    for (const o of list) if (o.sel) this._heroes.add(o.id);
+  },
+  syncGround() {
+    const T = this.T; const q = this.fxQuality();
+    if (!q.lights || this.prefs.atmosphere === 'off') { if (this.ground) this.ground.visible = false; return; }
+    if (!this.ground) {
+      const mat = new T.MeshStandardMaterial({ color: new T.Color(this.th.canvas), roughness: 0.95, metalness: 0, transparent: true, opacity: 0.14, depthWrite: false, envMapIntensity: 0.06 });
+      this.ground = new T.Mesh(new T.CircleGeometry(1, 48), mat);
+      this.ground.userData.skipGlb = true; this.ground.receiveShadow = true; this.ground.renderOrder = -1;
+      this.root.add(this.ground);
+    }
+    this.ground.visible = true;
+    this.ground.material.color.set(this.th.canvas);
+    this.ground.material.opacity = this.th.dark ? 0.2 : 0.12;
+    const bb = this.bounds();
+    if (bb) {
+      const r = Math.max(bb.x2 - bb.x1, bb.y2 - bb.y1) * 0.72 + 2.4;
+      this.ground.position.set((bb.x1 + bb.x2) / 2, (bb.y1 + bb.y2) / 2, -0.06);
+      this.ground.scale.set(r, r, 1);
+    }
+  },
+  syncDust() {
+    const T = this.T; const n = this.fxQuality().dust;
+    if (this.dust && this.dust.userData.count === n) {
+      if (this.dust.material) { this.dust.material.color.set(this.th.label3); this.dust.material.opacity = this.th.dark ? 0.38 : 0.2; }
+      return;
+    }
+    if (this.dust) { this.root.remove(this.dust); this.dust.geometry.dispose(); this.dust.material.dispose(); this.dust = null; this.dustVel = []; }
+    if (!n) return;
+    const bb = this.bounds() || { x1: -8, x2: 8, y1: -8, y2: 8, z1: 0, z2: 5 };
+    const pos = new Float32Array(n * 3); const vel = [];
+    const zx = (bb.x2 - bb.x1) + 3, zy = (bb.y2 - bb.y1) + 3, zz = Math.max(1.2, (bb.z2 - bb.z1) + 1.8);
+    for (let i = 0; i < n; i++) {
+      pos[i * 3] = bb.x1 - 1.5 + Math.random() * zx;
+      pos[i * 3 + 1] = bb.y1 - 1.5 + Math.random() * zy;
+      pos[i * 3 + 2] = bb.z1 + Math.random() * zz;
+      vel.push({ vx: (Math.random() - 0.5) * 0.07, vy: (Math.random() - 0.5) * 0.05, vz: (Math.random() - 0.5) * 0.03 });
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3).setUsage(T.DynamicDrawUsage));
+    const mat = new T.PointsMaterial({
+      size: 0.075, map: this.dotTex, transparent: true, depthWrite: false, sizeAttenuation: true,
+      color: new T.Color(this.th.label2), opacity: this.th.dark ? 0.52 : 0.28, blending: T.AdditiveBlending
+    });
+    this.dust = new T.Points(geo, mat);
+    this.dust.frustumCulled = false; this.dust.renderOrder = 1; this.dust.userData.skipGlb = true; this.dust.userData.count = n;
+    this.dustVel = vel; this.dustBox = { x1: bb.x1 - 1.5, x2: bb.x1 - 1.5 + zx, y1: bb.y1 - 1.5, y2: bb.y1 - 1.5 + zy, z1: bb.z1, z2: bb.z1 + zz };
+    this.root.add(this.dust);
   },
 
   /* ---------------- nodes ---------------- */
@@ -10958,7 +11557,7 @@ const View3D = {
     const T = this.T; const grp = new T.Group();
     this.nodesG.add(grp);
     return { id, grp, body: null, face: null, outline: null, bodyMat: null, faceMat: null, lineMat: null, depth: 0.26,
-      cur: { x: 0, y: 0, level: 0, fade: 0 }, tgt: { x: 0, y: 0, level: 0, fade: 1 }, w: 1, h: 0.5, sig: '', status: '', diff: '' };
+      cur: { x: 0, y: 0, level: 0, fade: 0 }, tgt: { x: 0, y: 0, level: 0, fade: 1 }, w: 1, h: 0.5, sig: '', status: '', diff: '', riseDelay: 0 };
   },
   disposeNode(o) {
     for (const m of [o.body, o.face, o.outline]) if (m) { m.geometry.dispose(); m.material.dispose(); if (m.material.map) m.material.map.dispose(); }
@@ -10996,8 +11595,17 @@ const View3D = {
     if (o.lineMat && !o.outline) o.lineMat.dispose();
     o.depth = x.mod ? 0.5 : n.shape === 'cylinder' ? 0.46 : 0.24; // databases stand taller, modules thicker
     const geo = this.shapeGeometry(n.shape, o.w, o.h, o.depth);
-    o.bodyMat = new T.MeshStandardMaterial({ color: new T.Color(this.resolveColor(n.fillColor) || th.surface), roughness: 0.62, metalness: th.dark ? 0.18 : 0.04, transparent: true, emissive: new T.Color('#000000') });
+    const q = this.fxQuality();
+    const col = new T.Color(this.resolveColor(n.fillColor) || th.surface);
+    if (!n.fillColor && th.dark) col.lerp(new T.Color(th.surface2), 0.4);
+    const bodyOpts = { color: col, roughness: 0.48, metalness: th.dark ? 0.14 : 0.04, transparent: true, emissive: new T.Color(th.dark ? th.surface2 : '#000000'), emissiveIntensity: th.dark ? 0.04 : 0, envMapIntensity: th.dark ? 0.55 : 0.24 };
+    o.bodyMat = q.physical && T.MeshPhysicalMaterial
+      ? new T.MeshPhysicalMaterial(Object.assign({}, bodyOpts, { clearcoat: 0.18, clearcoatRoughness: 0.55, roughness: 0.5 }))
+      : new T.MeshStandardMaterial(bodyOpts);
+    this.attachFresnel(o.bodyMat);
     o.body = new T.Mesh(geo, o.bodyMat); o.body.userData.id = o.id;
+    o.body.castShadow = !!(q.shadows && (o.sel || o.isModule || this.objs.size < 80));
+    o.body.receiveShadow = !!q.shadows;
     o.lineMat = new T.LineBasicMaterial({ color: new T.Color(th.sep), transparent: true });
     // outlines cost one draw call per block: dropped above 400 blocks, selection still shows as a body tint
     o.outline = Canvas.vm && Canvas.vm.visible.size > 400 ? null : new T.LineSegments(new T.EdgesGeometry(geo, 35), o.lineMat);
@@ -11142,8 +11750,10 @@ const View3D = {
       if (this.lineMesh) { this.edgesG.remove(this.lineMesh); this.lineMesh.geometry.dispose(); this.lineMesh.material.dispose(); this.lineMesh = null; }
       for (const x of list) {
         let o = this.edgeObjs.get(x.key);
-        if (!o) { o = { mesh: new this.T.Mesh(new this.T.BufferGeometry(), new this.T.MeshBasicMaterial({ transparent: true })) }; this.edgesG.add(o.mesh); this.edgeObjs.set(x.key, o); }
-        o.mesh.material.color.set(x.color); o.data = x;
+        if (!o) { o = { mesh: new this.T.Mesh(new this.T.BufferGeometry(), this.makeEdgeMaterial(x.color)) }; this.edgesG.add(o.mesh); this.edgeObjs.set(x.key, o); }
+        o.mesh.material.color.set(x.color);
+        if (o.mesh.material.emissive) o.mesh.material.emissive.set(x.color);
+        o.data = x;
       }
     }
     const heads = list.filter((x) => x.head !== 'none').length + list.filter((x) => x.bidir && x.head === 'arrow').length;
@@ -11158,7 +11768,13 @@ const View3D = {
   },
   syncParticles() {
     const T = this.T; const list = this.edgeList || [];
-    const per = list.length > 400 ? 1 : 2;
+    const q = this.fxQuality();
+    if (!q.edgeFlow) {
+      this.particles = [];
+      if (this.points) { this.edgesG.remove(this.points); this.points.geometry.dispose(); this.points = null; }
+      return;
+    }
+    const per = list.length > 400 ? 1 : (this.prefs.atmosphere === 'rich' ? 3 : 2);
     const parts = [];
     for (const x of list) {
       if (x.st === 'removed') continue;
@@ -11166,7 +11782,8 @@ const View3D = {
       if (src && src.status === 'blocked') continue; // flow stops at blocked blocks
       for (let i = 0; i < per; i++) parts.push({ key: x.key, t: (i / per + Math.random() * 0.15) % 1, color: new T.Color(x.st ? x.color : (x.sel ? this.th.accent : (x.override ? x.color : this.th.teal))) });
     }
-    const n = Math.min(parts.length, 1600);
+    const cap = this.objs.size > this.HUGE ? 220 : this.objs.size > this.LARGE ? 640 : (this.prefs.atmosphere === 'rich' ? 1600 : 900);
+    const n = Math.min(parts.length, cap);
     this.particles = parts.slice(0, n);
     if (this.points) { this.edgesG.remove(this.points); this.points.geometry.dispose(); this.points = null; }
     if (!n) return;
@@ -11241,13 +11858,19 @@ const View3D = {
     let moving = false;
     const k = this.reduce ? 1 : 1 - Math.exp(-dt * 9);
     const pulseOn = this.motion && !this.reduce;
+    const q = this.fxQuality();
     if (pulseOn) this._t += dt;
+    if (this.orbit && pulseOn && !this._drag && !this._flight) { this.rig.theta += dt * 0.032; moving = true; }
     for (const o of this.objs.values()) {
       const c = o.cur, t = o.tgt;
-      const d = Math.abs(t.x - c.x) + Math.abs(t.y - c.y) + Math.abs(t.level - c.level) + Math.abs(t.fade - c.fade);
-      if (d > 1e-4) { c.x += (t.x - c.x) * k; c.y += (t.y - c.y) * k; c.level += (t.level - c.level) * k; c.fade += (t.fade - c.fade) * k; moving = true; }
-      else { c.x = t.x; c.y = t.y; c.level = t.level; c.fade = t.fade; }
-      o.grp.position.set(c.x, c.y, c.level * this.GAP * this.lift.v + o.depth / 2); // blocks stand on their floor
+      if (o.riseDelay > 0) { o.riseDelay -= dt; moving = true; }
+      else {
+        const d = Math.abs(t.x - c.x) + Math.abs(t.y - c.y) + Math.abs(t.level - c.level) + Math.abs(t.fade - c.fade);
+        if (d > 1e-4) { c.x += (t.x - c.x) * k; c.y += (t.y - c.y) * k; c.level += (t.level - c.level) * k; c.fade += (t.fade - c.fade) * k; moving = true; }
+        else { c.x = t.x; c.y = t.y; c.level = t.level; c.fade = t.fade; }
+      }
+      const breath = pulseOn && q.breathe && this._heroes && this._heroes.has(o.id) ? Math.sin(this._t * 0.65 + (o.tgt.level || 0)) * 0.02 : 0;
+      o.grp.position.set(c.x, c.y, c.level * this.GAP * this.lift.v + o.depth / 2 + breath); // blocks stand on their floor
       const fade = c.fade * (o.dim ? 0.3 : 1);
       o.grp.visible = fade > 0.02;
       if (!o.bodyMat) continue;
@@ -11257,13 +11880,21 @@ const View3D = {
       if (o.diff === 'added') { em = th.green; ei = 0.28; } else if (o.diff === 'removed') { em = th.red; ei = 0.22; } else if (o.diff === 'modified') { em = th.orange; ei = 0.22; }
       else if (o.status === 'blocked') { em = th.red; ei = 0.16 + (pulseOn ? 0.18 * (0.5 + 0.5 * Math.sin(this._t * 3.2)) : 0.12); }
       else if (o.status === 'in progress') { em = th.orange; ei = 0.12; } else if (o.status === 'done') { em = th.green; ei = 0.08; } else if (o.status === 'planned') { em = th.indigo; ei = 0.08; }
-      if (o.sel) { em = th.accent; ei = Math.max(ei, 0.18); }
+      if (o.sel) { em = th.accent; ei = Math.max(ei, 0.22 + (pulseOn ? 0.1 * (0.5 + 0.5 * Math.sin(this._t * 1.55)) : 0.08)); }
+      else if (o.id === this.hoverId) { em = em || th.accent; ei = Math.max(ei, 0.1); }
       if (o.isModule && !em) { em = th.accent; ei = 0.05; }
       if (em) o.bodyMat.emissive.set(em); else o.bodyMat.emissive.setRGB(0, 0, 0);
       o.bodyMat.emissiveIntensity = th.dark ? ei : ei * 0.35;
       // tint the body itself: emissive alone vanishes on light surfaces
       const tint = o.diff ? 0.42 : o.status === 'blocked' ? 0.34 : o.sel ? 0.16 : em && !o.isModule ? 0.18 : 0;
-      o.bodyMat.color.set(o.fillColor || th.surface); if (em && tint) o.bodyMat.color.lerp(this._tmpC.set(em), tint);
+      o.bodyMat.color.set(o.fillColor || th.surface);
+      if (!o.fillColor && th.dark) o.bodyMat.color.lerp(this._tmpC.set(th.surface2), 0.4);
+      if (em && tint) o.bodyMat.color.lerp(this._tmpC.set(em), tint);
+      if (o.bodyMat.userData.uRim) {
+        o.bodyMat.userData.uRim.value = o.sel ? 0.7 : o.id === this.hoverId ? 0.46 : 0.28;
+        o.bodyMat.userData.uPulse.value = o.sel && pulseOn ? 0.5 + 0.5 * Math.sin(this._t * 1.55) : 0;
+        o.bodyMat.userData.uRimColor.value.set(o.sel || o.id === this.hoverId ? th.accent : th.label3);
+      }
     }
     // frames sit just under their lowest member
     for (const f of this.frameObjs.values()) {
@@ -11290,6 +11921,11 @@ const View3D = {
       l.label.material.opacity = l.fade * this.lift.v;
     }
     if (moving || this._edgesDirty) { this.rebuildEdges(); this._edgesDirty = false; }
+    if (pulseOn) {
+      for (const eo of this.edgeObjs.values()) {
+        if (eo.mesh && eo.mesh.material && eo.mesh.material.userData.uFlow) eo.mesh.material.userData.uFlow.value = this._t * 0.32;
+      }
+    }
     // particles
     const flowing = this.points && this.curves && pulseOn;
     if (this.points && this.curves) {
@@ -11300,14 +11936,29 @@ const View3D = {
         const v = cv.getPoint(p.t); arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z;
       });
       pos.needsUpdate = true;
-      this.points.visible = !this.reduce;
+      this.points.visible = !this.reduce && this.prefs.atmosphere !== 'off';
     }
+    if (this.dust && pulseOn && q.dust) {
+      const pos = this.dust.geometry.attributes.position; const arr = pos.array; const box = this.dustBox;
+      const vel = this.dustVel || [];
+      for (let i = 0; i < vel.length; i++) {
+        arr[i * 3] += vel[i].vx * dt; arr[i * 3 + 1] += vel[i].vy * dt; arr[i * 3 + 2] += vel[i].vz * dt;
+        if (box) {
+          if (arr[i * 3] < box.x1) arr[i * 3] = box.x2; else if (arr[i * 3] > box.x2) arr[i * 3] = box.x1;
+          if (arr[i * 3 + 1] < box.y1) arr[i * 3 + 1] = box.y2; else if (arr[i * 3 + 1] > box.y2) arr[i * 3 + 1] = box.y1;
+          if (arr[i * 3 + 2] < box.z1) arr[i * 3 + 2] = box.z2; else if (arr[i * 3 + 2] > box.z2) arr[i * 3 + 2] = box.z1;
+        }
+      }
+      pos.needsUpdate = true;
+      this.dust.visible = true;
+    } else if (this.dust) this.dust.visible = !!q.dust && !this.reduce;
     this.applyCamera();
     this.renderer.render(this.scene, this.camera);
     // fps
     const F = this._fps; F.frames++; if (now - F.t0 > 600) { F.v = Math.round((F.frames * 1000) / (now - F.t0)); F.frames = 0; F.t0 = now; if (this.hud) this.hud.fps.textContent = `${F.v} fps \u00b7 ${this.objs.size} blocks`; }
-    let pulsing = false; if (pulseOn) for (const o of this.objs.values()) if (o.status === 'blocked') { pulsing = true; break; }
-    const keep = moving || this._flight || this._liftAnim || flowing || pulsing || this._drag;
+    let pulsing = false; if (pulseOn) for (const o of this.objs.values()) if (o.status === 'blocked' || o.sel) { pulsing = true; break; }
+    const alive = pulseOn && this.prefs.atmosphere !== 'off' && (q.dust || q.breathe || this.orbit);
+    const keep = moving || this._flight || this._liftAnim || flowing || pulsing || this._drag || alive;
     this._dirty = false;
     if (keep) this._raf = requestAnimationFrame((t) => this.frame(t));
   },
@@ -11388,7 +12039,8 @@ const View3D = {
   },
   click(e, additive) {
     const id = this.pick(e);
-    if (id) Canvas.select([id], additive); else Canvas.clearSel();
+    if (id) { Canvas.select([id], additive); if (!additive) this.nudgeToward(id); }
+    else Canvas.clearSel();
   },
   /** Global shortcuts while 3D is on. Returns true when handled. */
   onKey(e, k, mod) {
@@ -11485,9 +12137,10 @@ const View3D = {
     FB.depth.MODES.forEach((m, i) => seg.append(h('button', { type: 'button', 'data-mode': m, 'aria-pressed': 'false', title: `${names[m]} (${i + 1})`, onclick: () => this.setMode(m) }, names[m], h('kbd', null, String(i + 1)))));
     const btn = (ic, label, fn, extra) => { const b = h('button', Object.assign({ class: 'icon-btn', type: 'button', 'aria-label': label, title: label, onclick: fn }, extra || {})); b.innerHTML = icon(ic, 'sm'); return b; };
     const motion = btn('sparkle', 'Pause flow motion (P)', () => this.toggleMotion(), { 'aria-pressed': 'true' });
+    const orbitBtn = btn('orbit', 'Slow idle orbit', () => this.toggleOrbit(), { 'aria-pressed': 'false' });
     const prefsBtn = btn('gear', 'Display preferences', () => { const open = prefsPanel.classList.toggle('hidden'); prefsBtn.setAttribute('aria-pressed', String(!open)); prefsBtn.classList.toggle('on', !open); }, { 'aria-pressed': 'false' });
     const actions = h('div', { class: 'v3d-actions', role: 'toolbar', 'aria-label': '3D actions' },
-      btn('fit', 'Fit (\u21e71)', () => this.fit()), motion, prefsBtn,
+      btn('fit', 'Fit (\u21e71)', () => this.fit()), motion, orbitBtn, prefsBtn,
       btn('share', 'Snapshot PNG', () => this.snapshot()), btn('cube', 'Export GLB 3D model', () => this.exportGLB()),
       btn('collapse', 'Back to 2D (D)', () => this.exit()));
     const top = h('div', { class: 'v3d-hud' }, seg, actions);
@@ -11498,20 +12151,25 @@ const View3D = {
       slider.addEventListener('input', () => { val$.textContent = slider.value; onInput(parseFloat(slider.value)); });
       return h('label', null, h('span', { class: 'v3d-pref-lbl' }, label, val$), slider);
     };
-    const patch = (fn) => Store.patchMetadata((m) => { m.view3dPrefs = Object.assign({ gap: 1.6, particleSpeed: 0.9, plateOpacity: 1, lighting: 'soft' }, m.view3dPrefs); fn(m.view3dPrefs); });
+    const patch = (fn) => Store.patchMetadata((m) => { m.view3dPrefs = Object.assign({ gap: 1.6, particleSpeed: 0.9, plateOpacity: 1, lighting: 'soft', atmosphere: 'calm' }, m.view3dPrefs); fn(m.view3dPrefs); });
     const lightingSeg = Inspector.seg([['soft', 'Soft'], ['dramatic', 'Dramatic']], this.prefs.lighting, (v) => {
       patch((p) => { p.lighting = v; });
       $$('button', lightingSeg).forEach((b, i) => b.setAttribute('aria-pressed', ['soft', 'dramatic'][i] === v ? 'true' : 'false'));
+    });
+    const atmSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Atmosphere' });
+    [['off', 'Off'], ['calm', 'Calm'], ['rich', 'Rich']].forEach(([v, l]) => {
+      atmSeg.append(h('button', { type: 'button', 'data-atm': v, 'aria-pressed': v === this.prefs.atmosphere ? 'true' : 'false', onclick: () => this.setAtmosphere(v) }, l));
     });
     const prefsPanel = h('div', { class: 'v3d-prefs hidden' },
       prefRow('Layer gap', 0.6, 4, 0.1, () => this.prefs.gap, (v) => patch((p) => { p.gap = v; })),
       prefRow('Flow particle speed', 0.1, 3, 0.1, () => this.prefs.particleSpeed, (v) => patch((p) => { p.particleSpeed = v; })),
       prefRow('Plate opacity', 0.2, 2.5, 0.1, () => this.prefs.plateOpacity, (v) => patch((p) => { p.plateOpacity = v; })),
-      h('label', null, h('span', { class: 'v3d-pref-lbl' }, 'Lighting'), lightingSeg));
+      h('label', null, h('span', { class: 'v3d-pref-lbl' }, 'Lighting'), lightingSeg),
+      h('label', null, h('span', { class: 'v3d-pref-lbl' }, 'Atmosphere'), atmSeg));
 
     const title = h('span'); const fps = h('span', { 'aria-hidden': 'true' }, '');
     const text = h('p', { 'aria-live': 'polite' }); const legend = h('div', { class: 'v3d-legend' });
-    const hint = h('div', { class: 'v3d-hint' }, 'Drag orbit \u00b7 Shift/right-drag pan \u00b7 Scroll zoom \u00b7 Double-click edits in 2D');
+    const hint = h('div', { class: 'v3d-hint' }, 'Drag orbit \u00b7 Shift/right-drag pan \u00b7 Scroll zoom \u00b7 P pauses motion \u00b7 Double-click edits in 2D');
     const info = h('div', { class: 'v3d-info' }, h('h3', null, title, fps), text, legend, hint);
     const sr = h('ul', { class: 'sr-only', 'aria-label': 'Blocks in 3D view' });
 
@@ -11529,13 +12187,15 @@ const View3D = {
       tourLabel, tourScrub, tourSpeedSeg);
     top.append(tour);
 
-    return { top, seg, motion, prefsPanel, info, title, fps, text, legend, sr, tourPlayBtn, tourScrub, tourLabel, tourSpeedSeg };
+    return { top, seg, motion, orbitBtn, atmSeg, prefsPanel, info, title, fps, text, legend, sr, tourPlayBtn, tourScrub, tourLabel, tourSpeedSeg };
   },
   renderHud() {
     if (!this.hud) return;
     const H = this.hud; const th = this.th; const res = this.result;
     $$('button', H.seg).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === this.mode)));
     H.motion.setAttribute('aria-pressed', String(this.motion)); H.motion.classList.toggle('on', this.motion);
+    if (H.orbitBtn) { H.orbitBtn.setAttribute('aria-pressed', String(this.orbit)); H.orbitBtn.classList.toggle('on', this.orbit); }
+    if (H.atmSeg) $$('button', H.atmSeg).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.atm === this.prefs.atmosphere)));
     H.tourPlayBtn.innerHTML = icon(this.tour.playing ? 'pause' : 'play', 'sm');
     H.tourPlayBtn.setAttribute('aria-label', this.tour.playing ? 'Pause tour' : 'Play tour');
     H.tourPlayBtn.title = this.tour.playing ? 'Pause tour' : 'Play tour';
@@ -11672,6 +12332,7 @@ FB.glb = async (T, root, texToPng) => {
   };
   const jobs = [];
   root.traverseVisible((obj) => {
+    if (obj.userData && obj.userData.skipGlb) return;
     if (obj.isPoints) return;
     if (obj.isInstancedMesh) {
       const m = new T.Matrix4();
