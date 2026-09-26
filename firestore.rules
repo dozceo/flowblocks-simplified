@@ -1,0 +1,90 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
+    function personalId(uid) { return 'personal_' + uid; }
+    function memberPath(workspaceId, uid) { return /databases/$(database)/documents/workspaces/$(workspaceId)/members/$(uid); }
+    function isMember(workspaceId) { return signedIn() && exists(memberPath(workspaceId, request.auth.uid)); }
+    function validProject(data) {
+      return data.keys().hasOnly(['ownerUid', 'workspaceId', 'name', 'serializedState', 'revision', 'createdAt', 'updatedAt', 'updatedAtMs'])
+        && data.ownerUid is string && data.workspaceId is string
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 160
+        && data.serializedState is string && data.serializedState.size() <= 900000
+        && data.revision is int && data.revision >= 0
+        && data.updatedAtMs is int
+        && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    match /users/{uid} {
+      allow get: if isSelf(uid);
+      allow list: if false;
+      allow create: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'personalWorkspaceId', 'plan', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.personalWorkspaceId == personalId(uid)
+        && request.resource.data.plan == 'free'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isSelf(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.personalWorkspaceId == resource.data.personalWorkspaceId
+        && request.resource.data.plan == resource.data.plan
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /workspaces/{workspaceId} {
+      allow get: if signedIn() && (workspaceId == personalId(request.auth.uid) || isMember(workspaceId));
+      allow list: if false;
+      allow create: if signedIn()
+        && workspaceId == personalId(request.auth.uid)
+        && request.resource.data.keys().hasOnly(['ownerUid', 'name', 'kind', 'createdAt', 'updatedAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.kind == 'personal'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update, delete: if false;
+
+      match /members/{uid} {
+        allow get: if isSelf(uid) || (signedIn() && get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid == request.auth.uid);
+        allow list: if false;
+        allow create: if isSelf(uid)
+          && workspaceId == personalId(uid)
+          && request.resource.data.keys().hasOnly(['uid', 'role', 'createdAt'])
+          && request.resource.data.uid == uid
+          && request.resource.data.role == 'owner'
+          && request.resource.data.createdAt == request.time
+          && getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid == uid;
+        allow update, delete: if false;
+      }
+    }
+
+    match /projects/{projectId} {
+      allow get: if signedIn() && (
+        !exists(/databases/$(database)/documents/projects/$(projectId))
+        || (resource.data.ownerUid == request.auth.uid && isMember(resource.data.workspaceId))
+      );
+      allow list: if signedIn()
+        && resource.data.workspaceId == personalId(request.auth.uid)
+        && isMember(personalId(request.auth.uid));
+      allow create: if signedIn() && validProject(request.resource.data)
+        && request.resource.data.ownerUid == request.auth.uid
+        && isMember(request.resource.data.workspaceId)
+        && request.resource.data.revision == 0
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
+        && isMember(resource.data.workspaceId)
+        && validProject(request.resource.data)
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.workspaceId == resource.data.workspaceId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid && isMember(resource.data.workspaceId);
+    }
+  }
+}

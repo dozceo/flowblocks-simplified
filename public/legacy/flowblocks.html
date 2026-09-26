@@ -4614,6 +4614,7 @@ class GeminiAdapter {
     return body;
   }
   _guard() {
+    if (new URLSearchParams(location.search).has('external') && window.__fbAiEnabled !== true) throw new Error('AI is unavailable on the Free plan.');
     const key = Settings.getKey();
     if (!key) { const e = new Error('Add a Gemini API key in Settings to use AI.'); e.code = 'NO_KEY'; throw e; }
     if (Date.now() < this.openUntil) throw new Error('AI is paused for a few seconds after repeated failures. Try again shortly.');
@@ -9630,7 +9631,7 @@ const AI = {
     $$('#ai-modes button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === m ? 'true' : 'false'));
     $('#ai-input').placeholder = { ask: 'Ask about this system — nothing will change', plan: 'Describe a change — you’ll review it first', build: 'Describe a change to apply' }[m];
   },
-  focus() { $('#ai-input').focus(); },
+  focus() { if (new URLSearchParams(location.search).has('external') && window.__fbAiEnabled !== true) { Toast.show('AI is unavailable on the Free plan.', 'warn'); return; } $('#ai-input').focus(); },
   context() {
     const g = Store.graph; const idx = FB.index(g);
     const sel = [...UI.sel.nodes].filter((id) => idx.nodes.has(id));
@@ -9841,6 +9842,7 @@ const AI = {
     this.run(this.mode, text);
   },
   quick(kind) {
+    if (new URLSearchParams(location.search).has('external') && window.__fbAiEnabled !== true) { Toast.show('AI is unavailable on the Free plan.', 'warn'); return; }
     const map = {
       explain: ['ask', 'Explain what the selected blocks do and how they relate to the rest of the system.'],
       problems: ['ask', 'Find likely problems in this part of the system: bottlenecks, single points of failure, missing failure handling, unclear responsibilities.'],
@@ -9871,6 +9873,7 @@ const AI = {
   thinking(text) { return h('div', { class: 'thinking' }, h('i'), h('i'), h('i'), h('span', { style: { marginLeft: '6px' } }, text)); },
 
   async run(mode, prompt) {
+    if (new URLSearchParams(location.search).has('external') && window.__fbAiEnabled !== true) { Toast.show('AI is unavailable on the Free plan.', 'warn'); return; }
     if (UI.mode.kind !== 'live' && UI.mode.kind !== 'proposal') App.exitMode();
     if (UI.mode.kind === 'proposal') this.reject(true);
     if (!Gemini.ready) { Sheets.settings('Add your Gemini API key to use AI. It stays in this browser session.'); return; }
@@ -10327,6 +10330,7 @@ const Sheets = {
       body: [ta, err, file], foot: this.foot(h('button', { class: 'btn', onclick: () => file.click() }, iconEl('upload', 'sm'), 'Open file…'), h('button', { class: 'btn plain', onclick: () => { ta.value = FB.EXAMPLE; } }, 'Load example'), h('span', { class: 'grow' }), h('button', { class: 'btn', onclick: () => this.close() }, 'Cancel'), h('button', { class: 'btn primary', onclick: go }, 'Import')) });
   },
   generate(opts) {
+    if (new URLSearchParams(location.search).has('external') && window.__fbAiEnabled !== true) { Toast.show('AI is unavailable on the Free plan.', 'warn'); return; }
     const o = opts || {};
     const ta = h('textarea', { class: 'field', rows: '4', autofocus: true, placeholder: 'Authentication service with login, JWT tokens, Redis sessions and PostgreSQL.', 'aria-label': 'Describe the system' });
     const status = h('div', { class: 'help' });
@@ -10851,7 +10855,7 @@ const Home = {
     Store.persist.flush && Store.persist.flush();
     $('#editor-shell').classList.add('hidden'); $('#home').classList.remove('hidden');
     Settings.set('lastProject', null);
-    if (window.parent !== window) window.parent.postMessage({ source: 'flowblocks-legacy', type: 'home' }, location.origin);
+    if (window.parent !== window && !window.__fbExternalPending) window.parent.postMessage({ source: 'flowblocks-legacy', type: 'home' }, location.origin);
     document.title = 'FlowBlocks';
     const list = (await DB.all()).sort((a, b) => b.updatedAt - a.updatedAt);
     const grid = $('#proj-grid'); grid.innerHTML = '';
@@ -10902,7 +10906,7 @@ const Home = {
     for (const m of [Canvas.els, Canvas.edgeEls, Canvas.labelEls, Canvas.frameEls]) { for (const el of m.values()) el.remove(); m.clear(); }
     $('#home').classList.add('hidden'); $('#editor-shell').classList.remove('hidden');
     Settings.set('lastProject', id);
-    if (window.parent !== window) window.parent.postMessage({ source: 'flowblocks-legacy', type: 'project', id }, location.origin);
+    if (window.parent !== window && !window.__fbExternalPending) window.parent.postMessage({ source: 'flowblocks-legacy', type: 'project', id }, location.origin);
     document.title = `${g.project.name} — FlowBlocks`;
     Canvas.staggerNext = true;
     const savedVp = rec.viewports && rec.viewports.root ? { ...rec.viewports.root } : null;
@@ -12421,12 +12425,22 @@ function onKey(e) {
  * Boot
  * ==========================================================================*/
 async function boot() {
+  const external = new URLSearchParams(location.search).has('external');
+  window.__fbExternalPending = external;
   Settings.applyTheme();
   Settings.applyUiFontSize();
   Settings.applyCanvasTypography();
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => Canvas.drawMinimap());
   Canvas.init(); MM.init(); AI.init(); Palette.init();
   Store.on((evt) => App.onStore(evt));
+  if (external) Store.on((evt) => {
+    if (window.parent === window) return;
+    if (evt.kind === 'change' || evt.kind === 'versions') {
+      window.parent.postMessage({ source: 'flowblocks-legacy', type: 'dirty' }, location.origin);
+      if (Store.graph) window.parent.postMessage({ source: 'flowblocks-legacy', type: 'snapshot', record: FB.clone(Store.record()) }, location.origin);
+    }
+    if (evt.kind === 'saved' && Store.graph) window.parent.postMessage({ source: 'flowblocks-legacy', type: 'snapshot', record: FB.clone(Store.record()) }, location.origin);
+  });
   document.addEventListener('keydown', onKey);
   document.addEventListener('click', (e) => { const chip = e.target.closest('.cite-chip'); if (chip) AI.revealCitation(chip.dataset.mem); });
   document.addEventListener('keyup', (e) => { if (e.key === ' ') { Canvas.spaceDown = false; Canvas.stage.classList.remove('space'); } });
@@ -12517,13 +12531,36 @@ async function boot() {
   const dashboardRequested = route.get('view') === 'dashboard';
   const last = Settings.get('lastProject');
   const all = await DB.all();
-  if (requestedProject && all.some((p) => p.id === requestedProject)) await Home.open(requestedProject);
+  if (external) await Home.show();
+  else if (requestedProject && all.some((p) => p.id === requestedProject)) await Home.open(requestedProject);
   else if (dashboardRequested && all.length) await Home.show();
   else if (last && all.some((p) => p.id === last)) await Home.open(last);
   else if (!all.length) await Home.create('Learning intervention flow', FB.EXAMPLE);
   else await Home.show();
   App.updateGroupsToModulesBtn();
+  if (external && window.parent !== window) window.parent.postMessage({ source: 'flowblocks-legacy', type: 'ready' }, location.origin);
 }
+window.addEventListener('message', async (event) => {
+  if (window.parent === window || event.source !== window.parent || event.origin !== location.origin || !new URLSearchParams(location.search).has('external')) return;
+  const message = event.data || {};
+  if (message.source !== 'flowblocks-react') return;
+  if (message.type === 'config') {
+    window.__fbAiEnabled = message.aiEnabled === true;
+    $('#aidock').classList.toggle('hidden', !window.__fbAiEnabled);
+    $('#empty-ai').classList.toggle('hidden', !window.__fbAiEnabled);
+  }
+  if (message.type === 'load' && message.record && message.record.graph) {
+    try {
+      await DB.put(FB.clone(message.record));
+      window.__fbExternalPending = false;
+      await Home.open(message.record.id);
+    } catch (error) {
+      FB.log('ERROR', 'external_load_failed', { err: String(error) });
+      Toast.show('Could not open this project.', 'error');
+    }
+  }
+  if (message.type === 'save-status') App.setSaveState(message.label || '');
+});
 document.addEventListener('DOMContentLoaded', () => { boot().catch((err) => { FB.log('ERROR', 'boot_failed', { err: String(err && err.stack || err) }); Toast.show('FlowBlocks failed to start. Reload the page.', 'error'); }); });
 
 </script>

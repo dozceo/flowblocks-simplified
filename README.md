@@ -1,40 +1,181 @@
-# FlowBlocks React migration
+# FlowBlocks — Firebase SaaS Foundation (Public Beta)
 
-The original working application remains in `flowblocks.html`. The Vite application serves a copy at `public/legacy/flowblocks.html` inside a React route while keeping its graph and rendering engines intact. See [MIGRATION.md](MIGRATION.md) for the audit and boundaries.
+FlowBlocks is a Visual Systems IDE for builders designing architectures and systems with AI. This repository houses the React/Vite SaaS foundation hosting the FlowBlocks editor inside an isolated frame with Firebase Authentication, Cloud Firestore persistence, Cloud Functions backend architecture, and Firebase Hosting.
 
-## Run
+---
 
-```sh
-npm install
-npm run dev
+## Architecture Overview
+
+```text
+React Router SPA (Vite)
+├── /                    Landing Page (public/legacy/landingpage.html)
+├── /login               Firebase Auth (Google, Email/Password, Password Reset)
+├── /app                 Protected Dashboard (Personal Workspace Projects)
+├── /app/:projectId      Protected Editor (Isolated FlowBlocks Legacy Frame)
+├── /billing             Plan & Entitlements Overview (Free, Pro, Max)
+└── /settings            Account & Workspace Settings
+
+Persistence Layer (Cloud Firestore + Local IndexedDB Fallback)
+├── users/{uid}                           User Profile & Plan
+├── workspaces/{workspaceId}               Personal Workspace
+│   └── members/{uid}                     Workspace Membership & Role
+└── projects/{projectId}                  Serialized GraphIR, Revision & Metadata
+
+Backend (Firebase Cloud Functions v2)
+├── serviceHealth                         Callable health check
+├── aiGateway                             Callable AI Proxy & Entitlement Guard
+├── getUsage / recordUsage                Callable Usage Metering
+├── createBillingOrder / verifyPayment    Callable Razorpay Billing
+├── razorpayWebhook                       HTTP Webhook Handler
+└── validateCoupon                        Callable Coupon Redemption
 ```
 
-Open the URL printed by Vite. `npm run build` creates `dist/` for Firebase Hosting.
+---
 
-## Routes
+## Setup Instructions
 
-- `/`: original animated landing page
-- `/app`: local project dashboard
-- `/app/:projectId`: local project editor
-- `/login`, `/settings`, `/billing`: shell pages awaiting Firebase integration
+### 1. Prerequisites
+- **Node.js**: v20 or higher (`node -v`)
+- **npm**: v10 or higher
+- **Firebase CLI**: `npm install -g firebase-tools` (or run via `npx firebase`)
+- **Java Runtime** (for Firebase Emulator Suite): JRE 17+ or OpenJDK
 
-## Parity checklist
+### 2. Environment Configuration
+Copy `.env.example` to `.env`:
+```sh
+cp .env.example .env
+```
 
-Compare each item in the original `flowblocks.html` and the Vite `/app` route on the same browser origin:
+Fill in your Firebase project configuration (or use the provided defaults for local emulators):
+```env
+VITE_FIREBASE_API_KEY=demo-api-key
+VITE_FIREBASE_AUTH_DOMAIN=demo-flowblocks.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=demo-flowblocks
+VITE_FIREBASE_APP_ID=demo-app-id
+VITE_FIREBASE_FUNCTIONS_REGION=us-central1
+VITE_USE_FIREBASE_EMULATORS=true
+```
 
-1. Open the seeded project; create, rename, duplicate, delete, reopen a project; refresh and confirm IndexedDB persistence.
-2. Add, rename, move, resize, connect, multi-select and delete blocks. Check undo/redo, layout, fit, minimap, pan and zoom.
-3. Paste and edit Mermaid in both module and whole-project scopes; confirm labels, shapes, connections, positions and rich properties survive round trips.
-4. Create nested modules, enter and exit via breadcrumbs, collapse and expand, and convert a group to a module.
-5. Add each note kind (note, decision, assumption, risk) to a block; edit and reopen it.
-6. Save versions, compare, restore, and undo a restore. Check version persistence after reload.
-7. Open 3D and exercise Flat, Layers, Impact, Diff, orbit, pan, zoom, module entry, snapshot and GLB export; return to 2D.
-8. Test Ask, Plan and Build with a user-supplied Gemini key, including proposal review and chat history. No application secret should be bundled.
-9. Test command palette, search, save, edit mode, layout, 3D, delete, zoom and navigation keyboard shortcuts with focus inside the editor.
-10. Import/export Mermaid, JSON, SVG and PNG; check complete backup and module bundle handling.
-11. At 1440, 900, 720 and 390px widths, check toolbar, sidebars, dialogs, canvas, touch targets and WebGL resize. Check reduced-motion preference and keyboard focus.
-12. From the landing page, open the app. From the editor, return to all projects. Refresh `/app/:projectId` directly and verify it loads the same project. Check `/login`, `/settings`, `/billing` and an unknown route.
+### 3. Running Locally with Firebase Emulator Suite
 
-## Known scope
+1. **Start the Firebase Emulators**:
+   ```sh
+   npm run emulators
+   ```
+   This boots:
+   - **Auth Emulator**: `http://localhost:9099`
+   - **Firestore Emulator**: `http://localhost:8080`
+   - **Functions Emulator**: `http://localhost:5001`
+   - **Hosting Emulator**: `http://localhost:5000`
+   - **Emulator UI**: `http://localhost:4000`
 
-Firebase authentication, Firestore sync, Cloud Functions, billing and account settings are deferred. The editor remains a self-contained document; its React component extraction and automated visual parity tests are the next migration steps. The original and the Vite app share local data only when hosted on the same origin, since browser storage is origin-specific.
+2. **In a separate terminal, start the Vite Dev Server**:
+   ```sh
+   npm run dev
+   ```
+   Open the printed URL (typically `http://localhost:5173`).
+
+---
+
+## Verification & Testing
+
+### 1. Firestore Security Rules Tests
+Run the automated security rules test suite against the Firestore Emulator:
+```sh
+npm run test:rules
+```
+
+### 2. Production Build
+Verify the client production build:
+```sh
+npm run build
+```
+
+### 3. Editor Core Regression Tests
+Run the standalone DOM-free core algorithmic regression tests:
+```sh
+node test-clone.mjs
+node test-layout.mjs
+node test-scale.mjs
+```
+
+---
+
+## Deliverables Summary
+
+| # | Deliverable | Location / Implementation |
+|---|---|---|
+| 1 | **Working Authentication** | [`src/features/auth/AuthContext.jsx`](src/features/auth/AuthContext.jsx), [`src/pages/LoginPage.jsx`](src/pages/LoginPage.jsx) (Google popup, email/password registration, login, logout, password reset, persistent auth). |
+| 2 | **Working Project Dashboard** | [`src/pages/DashboardPage.jsx`](src/pages/DashboardPage.jsx) (create, rename, open, duplicate, delete with modal, timestamps, recent projects). |
+| 3 | **Project Save / Load** | [`src/services/projectService.js`](src/services/projectService.js) (Cloud Firestore `projects/{projectId}` with optimistic concurrency). |
+| 4 | **Autosave** | [`src/pages/EditorPage.jsx`](src/pages/EditorPage.jsx) (800ms debounce, status indicators: Editing / Saving… / Saved / Local sync pending / Conflict, IndexedDB fallback). |
+| 5 | **User / Workspace Model** | [`src/services/workspaceService.js`](src/services/workspaceService.js) (`users/{uid}`, `workspaces/{workspaceId}`, `workspaces/{workspaceId}/members/{uid}`). |
+| 6 | **Free / Pro / Max Entitlements** | [`src/features/entitlements.js`](src/features/entitlements.js) (`canUseAI`, `canCreateProject`, `canUseFeature`, `getEntitlement`). |
+| 7 | **Firestore Security Rules** | [`firestore.rules`](firestore.rules) (validates membership, ownership, revision increments, and blocks client plan escalation). |
+| 8 | **Firebase Hosting Configuration** | [`firebase.json`](firebase.json) (SPA rewrite `**` to `/index.html`, public `dist`). |
+| 9 | **Emulator Configuration** | [`firebase.json`](firebase.json) (ports: 9099, 8080, 5001, 5000, 4000). |
+| 10 | **Environment Variables Template** | [`.env.example`](.env.example). |
+| 11 | **Setup Instructions** | Documented in this README. |
+| 12 | **Manual QA Checklist** | Detailed below. |
+
+---
+
+## Manual QA Checklist
+
+Follow this checklist to verify the public beta SaaS foundation:
+
+### 1. Authentication & Session Persistence
+- [ ] **Registration**: Navigate to `/login`, switch to "Create account", enter a valid email and 6+ character password. Click "Create account". Confirm redirection to `/app`.
+- [ ] **Workspace Bootstrap**: In Firebase Emulator UI (`http://localhost:4000/firestore`), inspect:
+  - `users/{uid}` has `plan: "free"`, `personalWorkspaceId: "personal_{uid}"`.
+  - `workspaces/personal_{uid}` has `ownerUid: "{uid}"`, `kind: "personal"`.
+  - `workspaces/personal_{uid}/members/{uid}` has `role: "owner"`.
+- [ ] **Persistent Session**: Refresh `/app`. Confirm you remain signed in without redirect to `/login`.
+- [ ] **Logout**: Click "Log out" in the dashboard header. Confirm immediate redirection to `/login`. Accessing `/app` redirects back to `/login`.
+- [ ] **Login**: Sign back in with the registered email and password. Confirm dashboard opens.
+- [ ] **Google Sign-In**: Click "Continue with Google". Complete popup sign-in. Confirm account and workspace provisioned.
+- [ ] **Password Reset**: On `/login`, switch to "Forgot password?", enter email, click "Send reset email". Confirm success notice.
+
+### 2. Project Dashboard Operations
+- [ ] **Create Project**: Click "New project". Confirm new project row appears and opens `/app/:projectId`.
+- [ ] **Rename Project**: In the dashboard, click "Rename" on a project row. Enter a new name and click "Save". Confirm the project name updates immediately.
+- [ ] **Duplicate Project**: Click "Duplicate". Confirm a new project titled `<Name> copy` is created and appears in the list.
+- [ ] **Delete Project with Modal**: Click "Delete". Confirm the confirmation modal appears. Click "Cancel" (dialog dismisses without delete). Click "Delete" again and confirm "Delete project". Confirm row is removed from dashboard and Firestore.
+- [ ] **Recent Projects Sorting**: Create or edit two projects; verify the most recently edited project appears at the top.
+
+### 3. Editor Loading & Autosave
+- [ ] **Open Project**: Click on a project in `/app`. Confirm the legacy editor loads inside the frame with the graph intact.
+- [ ] **Save Status Progression**:
+  - Add a block or edit Mermaid syntax.
+  - Notice status immediately updates to "Editing…" in the editor top bar.
+  - After 800ms debounce, status updates to "Saving…".
+  - Upon server commit, status confirms "Saved".
+- [ ] **Page Refresh**: Refresh the browser while on `/app/:projectId`. Confirm the latest modifications reload accurately.
+
+### 4. Offline Fallback & Conflict Handling
+- [ ] **Offline Editing**:
+  - In DevTools Network tab, switch throttling to "Offline".
+  - Edit a node in the canvas.
+  - Confirm status changes to "Saved locally • sync pending".
+  - Data is saved to client IndexedDB cache (`flowblocks-saas`).
+- [ ] **Online Recovery**:
+  - Switch Network back to "Online".
+  - Observe automatic flush: status transitions to "Saving…" then "Saved".
+- [ ] **Conflict Prevention**:
+  - If a newer revision exists in Firestore than the client's cached revision, confirm the system refuses to clobber server data blindly, showing a "Conflict" banner and preserving local edits in cache.
+
+### 5. Plan Entitlements & AI Gating
+- [ ] **Free Tier AI Gating**:
+  - As a user with `plan: "free"`, open the editor.
+  - Confirm the AI dock is hidden and AI quick actions trigger "AI is unavailable on the Free plan."
+- [ ] **Pro / Max Tier AI**:
+  - In Emulator UI Firestore, edit `users/{uid}` to set `plan: "pro"`.
+  - Reload editor. Confirm AI dock appears and is active.
+- [ ] **Billing & Settings Shell Routes**:
+  - Navigate to `/settings`. Verify user email, workspace ID, and active plan are displayed.
+  - Navigate to `/billing`. Verify plan entitlements (AI tier, 3D) are displayed.
+
+### 6. Hosting & Route Deep-Linking
+- [ ] **Direct Navigation**: Paste `/app` and `/settings` directly into a new browser tab. Verify correct page loads without 404.
+- [ ] **Direct Editor Deep Link**: Paste `/app/<projectId>` directly into a new tab. Verify project loads without routing error.
+- [ ] **404 Route**: Navigate to `/unknown-path-xyz`. Verify NotFoundPage appears with "Go home" link.

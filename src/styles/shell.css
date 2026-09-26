@@ -11,3 +11,55 @@ body { font: 15px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; col
 .shell-page h1 { font-size: clamp(28px, 5vw, 42px); margin: 0 0 14px; }
 .shell-page p { line-height: 1.55; color: #6e6e73; }
 .primary-link { display: inline-block; min-height: 44px; padding: 12px 18px; border-radius: 10px; background: #0071e3; color: white !important; text-decoration: none; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+.brand { color: #1d1d1f; font-size: 20px; font-weight: 700; text-decoration: none; }
+.auth-page { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+.auth-card { width: min(100%, 420px); padding: clamp(24px, 5vw, 40px); background: white; border: 1px solid #dcdce1; border-radius: 18px; box-shadow: 0 20px 60px #0000000c; }
+.auth-card h1 { margin: 30px 0 24px; font-size: 32px; }
+.auth-card form { display: grid; gap: 16px; }
+.auth-card label { display: grid; gap: 7px; font-weight: 600; }
+.auth-card input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #bcbcc2; border-radius: 9px; }
+.auth-card form button, .auth-card .secondary { width: 100%; min-height: 44px; padding: 10px 14px; border: 0; border-radius: 9px; }
+.auth-card form button { background: #0071e3; color: white; font-weight: 600; }
+.auth-card .secondary { margin-top: 12px; background: #f0f0f3; }
+.auth-message { margin-bottom: 0; color: #a33; line-height: 1.4; }
+.auth-options { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.auth-options button { border: 0; padding: 8px 0; background: transparent; color: #0071e3; }
+.dashboard { min-height: 100vh; }
+.dashboard-header { min-height: 68px; padding: 12px clamp(20px, 5vw, 70px); display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid #dedee2; background: white; }
+.dashboard-header > div { display: flex; align-items: center; gap: 18px; }
+.dashboard-header span { color: #6e6e73; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 230px; }
+.dashboard-header a { color: #0071e3; }
+.dashboard-header button, .project-actions button { min-height: 44px; padding: 8px 12px; border: 1px solid #dedee2; background: white; border-radius: 8px; }
+.dashboard-content { max-width: 1000px; margin: 0 auto; padding: clamp(24px, 5vw, 56px) 20px; }
+.dashboard-title { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 24px; }
+.dashboard-title h1 { margin: 0 0 4px; font-size: 36px; }
+.dashboard-title p, .project-row p { margin: 0; color: #6e6e73; }
+.dashboard-title button, .empty-dashboard button { min-height: 44px; padding: 11px 16px; border: 0; border-radius: 9px; background: #0071e3; color: white; font-weight: 600; }
+.project-list { display: grid; gap: 12px; }
+.project-row { padding: 20px; border: 1px solid #dedee2; border-radius: 12px; background: white; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.project-name { display: inline-block; margin-bottom: 6px; font-size: 18px; font-weight: 600; color: #1d1d1f; text-decoration: none; }
+.project-name:hover { color: #0071e3; }
+.project-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.empty-dashboard { padding: 52px 24px; text-align: center; border: 1px dashed #bcbcc2; border-radius: 14px; background: white; }
+.notice { padding: 12px 14px; border-radius: 8px; background: #e8f4ff; }
+.notice.error, .sync-alert { background: #fff0ef; color: #8a2520; }
+.sync-alert { position: fixed; z-index: 100; right: 16px; bottom: 16px; max-width: min(420px, calc(100vw - 32px)); padding: 12px 16px; border: 1px solid #e1a8a4; border-radius: 10px; box-shadow: 0 8px 28px #0002; }
+.rename-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 8px; }
+.rename-form label { display: grid; gap: 4px; }
+.rename-form input { min-height: 44px; max-width: 100%; padding: 8px; border: 1px solid #bcbcc2; border-radius: 8px; }
+.rename-form button { min-height: 44px; padding: 8px 12px; border: 1px solid #dedee2; border-radius: 8px; background: white; }
+.modal-backdrop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 20px; background: #0008; }
+.confirm-card { width: min(100%, 430px); padding: 24px; background: white; border-radius: 14px; box-shadow: 0 24px 64px #0003; }
+.confirm-card h2 { margin-top: 0; }
+.confirm-card > div { display: flex; justify-content: flex-end; gap: 8px; }
+.confirm-card button { min-height: 44px; padding: 8px 14px; border: 1px solid #dedee2; border-radius: 8px; background: white; }
+.confirm-card button.danger { color: white; background: #b3261e; border-color: #b3261e; }
+@media (max-width: 680px) {
+  .dashboard-header span { display: none; }
+  .dashboard-title, .project-row { align-items: stretch; flex-direction: column; }
+  .dashboard-title button { align-self: flex-start; }
+  .project-actions button { flex: 1; }
+}
