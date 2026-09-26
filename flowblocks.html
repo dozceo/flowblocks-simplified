@@ -307,7 +307,8 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
 .stage.resizing-active .blk.resizing { will-change: transform, width, height; }
 .stage.space { cursor: grab; }
 .grid-bg { position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle, var(--grid-dot) 1px, transparent 1.2px); }
-.world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; backface-visibility: hidden; }
+.bulk-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; backface-visibility: hidden; z-index: 2; }
 .world.ctx-in { animation: ctxIn var(--t-slow) var(--ease); }
 .world.ctx-out { animation: ctxOut var(--t-slow) var(--ease); }
 @keyframes ctxIn { from { opacity: 0; filter: blur(2px); scale: 0.9; } to { opacity: 1; filter: none; scale: 1; } }
@@ -631,6 +632,89 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
 .ctx-bar .icon-btn { display: inline-flex; align-items: center; width: auto; min-width: 30px; padding: 0 7px; gap: 5px; font-size: 12px; font-weight: 500; color: var(--label); }
 .ctx-bar .sep { width: 0.5px; height: 16px; background: var(--sep-strong); margin: 0 2px; }
 @keyframes popIn { from { opacity: 0; translate: 0 4px; } to { opacity: 1; translate: 0 0; } }
+@keyframes popOut { from { opacity: 1; translate: 0 0; } to { opacity: 0; translate: 0 4px; } }
+
+/* progress HUD */
+.progress-hud {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  padding: 12px 14px 10px;
+  border-radius: 14px;
+  background: var(--material-strong);
+  box-shadow: var(--pop-shadow);
+  border: 0.5px solid var(--sep);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: popIn 180ms var(--ease);
+  pointer-events: auto;
+  user-select: none;
+}
+.progress-hud.closing {
+  animation: popOut 140ms var(--ease) forwards;
+}
+.progress-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.progress-hud-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--label);
+  letter-spacing: -0.01em;
+}
+.progress-hud-title .i {
+  color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+.progress-hud-pct {
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.progress-hud-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--fill-2);
+  overflow: hidden;
+  position: relative;
+}
+.progress-hud-bar {
+  height: 100%;
+  width: 0%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 100ms ease-out;
+}
+.progress-hud-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.progress-hud-status {
+  font-size: 11px;
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .crumbs { position: absolute; top: 12px; left: 12px; z-index: 6; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px; background: var(--material); box-shadow: 0 0 0 0.5px var(--sep); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); pointer-events: auto; }
 .crumbs button { border: 0; background: transparent; height: 24px; padding: 0 8px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--label-2); }
@@ -1055,6 +1139,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.18); animation: fadeIn 160ms var(
 
       <main class="stage" id="stage" tabindex="0" aria-label="System canvas. Double-click to add a block.">
         <div class="grid-bg" id="grid"></div>
+        <canvas class="bulk-layer" id="bulk" aria-hidden="true"></canvas>
         <div class="world" id="world">
           <div id="frames"></div>
           <svg class="edges-svg" id="edges" aria-hidden="true"></svg>
@@ -1227,12 +1312,307 @@ FB.makeEdge = (source, target, extra) => Object.assign({
   stroke: 'solid', head: 'arrow', bidir: false, arrowStyle: 'auto'
 }, extra || {});
 
+/** Reusable GraphIR indexes. Store keeps one live copy and invalidates it on
+ * structure / connection / hierarchy changes. Position-only edits reuse the maps. */
+FB.buildIndex = (g) => {
+  const nodes = new Map();
+  const edges = new Map();
+  const modules = new Map();
+  const moduleByNode = new Map();
+  const groups = new Map();
+  const incoming = new Map();
+  const outgoing = new Map();
+  const children = new Map();
+  const groupOf = new Map();
+  const groupChildren = new Map();
+  const notesByTarget = new Map();
+  if (!g) return { nodes, edges, modules, moduleByNode, groups, incoming, outgoing, children, groupOf, groupChildren, notesByTarget };
+  for (const n of (g.nodes || [])) {
+    nodes.set(n.id, n);
+    incoming.set(n.id, []);
+    outgoing.set(n.id, []);
+    if (n.parent) {
+      let kids = children.get(n.parent);
+      if (!kids) { kids = []; children.set(n.parent, kids); }
+      kids.push(n);
+    }
+  }
+  for (const e of (g.edges || [])) {
+    edges.set(e.id, e);
+    const out = outgoing.get(e.source);
+    if (out) out.push(e); else outgoing.set(e.source, [e]);
+    const inn = incoming.get(e.target);
+    if (inn) inn.push(e); else incoming.set(e.target, [e]);
+  }
+  for (const m of (g.modules || [])) { modules.set(m.id, m); moduleByNode.set(m.nodeId, m); }
+  for (const gr of (g.groups || [])) {
+    groups.set(gr.id, gr);
+    if (gr.parentGroupId) {
+      let kids = groupChildren.get(gr.parentGroupId);
+      if (!kids) { kids = []; groupChildren.set(gr.parentGroupId, kids); }
+      kids.push(gr);
+    }
+    for (const id of (gr.nodeIds || [])) groupOf.set(id, gr.id);
+  }
+  for (const nt of (g.notes || [])) {
+    if (!nt.targetId) continue;
+    let list = notesByTarget.get(nt.targetId);
+    if (!list) { list = []; notesByTarget.set(nt.targetId, list); }
+    list.push(nt);
+  }
+  return { nodes, edges, modules, moduleByNode, groups, incoming, outgoing, children, groupOf, groupChildren, notesByTarget };
+};
 FB.index = (g) => {
-  const nodes = new Map(g.nodes.map((n) => [n.id, n]));
-  const edges = new Map(g.edges.map((e) => [e.id, e]));
-  const modules = new Map(g.modules.map((m) => [m.id, m]));
-  const moduleByNode = new Map(g.modules.map((m) => [m.nodeId, m]));
-  return { nodes, edges, modules, moduleByNode };
+  if (!g) return FB.buildIndex(g);
+  if (g.__idx) return g.__idx;
+  if (typeof Store !== 'undefined' && Store.graph === g && Store.idx) return Store.idx;
+  return FB.buildIndex(g);
+};
+
+/* Uniform grid spatial index for viewport culling, hit tests, and local routing. */
+FB.GridIndex = class {
+  constructor(cell) { this.cell = cell || 256; this.cells = new Map(); this.items = new Map(); }
+  _key(cx, cy) { return cx + ':' + cy; }
+  clear() { this.cells.clear(); this.items.clear(); }
+  _cellsFor(x, y, w, h, fn) {
+    const c = this.cell;
+    const x1 = Math.floor((x - w / 2) / c), y1 = Math.floor((y - h / 2) / c);
+    const x2 = Math.floor((x + w / 2) / c), y2 = Math.floor((y + h / 2) / c);
+    for (let cx = x1; cx <= x2; cx++) for (let cy = y1; cy <= y2; cy++) fn(this._key(cx, cy));
+  }
+  insert(id, x, y, w, h) {
+    this.remove(id);
+    const keys = [];
+    this._cellsFor(x, y, w, h, (key) => {
+      let set = this.cells.get(key);
+      if (!set) { set = new Set(); this.cells.set(key, set); }
+      set.add(id); keys.push(key);
+    });
+    this.items.set(id, { x, y, w, h, keys });
+  }
+  remove(id) {
+    const rec = this.items.get(id); if (!rec) return;
+    for (const key of rec.keys) {
+      const set = this.cells.get(key);
+      if (set) { set.delete(id); if (!set.size) this.cells.delete(key); }
+    }
+    this.items.delete(id);
+  }
+  update(id, x, y, w, h) { this.insert(id, x, y, w, h); }
+  query(x1, y1, x2, y2) {
+    const c = this.cell;
+    const out = new Set();
+    const cx1 = Math.floor(x1 / c), cy1 = Math.floor(y1 / c);
+    const cx2 = Math.floor(x2 / c), cy2 = Math.floor(y2 / c);
+    for (let cx = cx1; cx <= cx2; cx++) {
+      for (let cy = cy1; cy <= cy2; cy++) {
+        const set = this.cells.get(this._key(cx, cy));
+        if (!set) continue;
+        for (const id of set) {
+          const rec = this.items.get(id); if (!rec) continue;
+          if (rec.x + rec.w / 2 >= x1 && rec.x - rec.w / 2 <= x2 && rec.y + rec.h / 2 >= y1 && rec.y - rec.h / 2 <= y2) out.add(id);
+        }
+      }
+    }
+    return out;
+  }
+  nearby(x, y, r) { return this.query(x - r, y - r, x + r, y + r); }
+};
+
+FB.CHANGE_KINDS = ['positions', 'labels', 'connections', 'hierarchy', 'structure', 'selection', 'metadata'];
+FB.HISTORY_BUDGET = 24 * 1024 * 1024;
+FB.CHECKPOINT_EVERY = 14;
+
+FB.entityEq = (a, b, keys) => {
+  for (const k of keys) {
+    const va = a[k], vb = b[k];
+    if (Array.isArray(va) || Array.isArray(vb)) {
+      if (JSON.stringify(va || []) !== JSON.stringify(vb || [])) return false;
+    } else if ((va ?? null) !== (vb ?? null)) return false;
+  }
+  return true;
+};
+FB.changeRecord = (before, after) => {
+  const kinds = new Set();
+  const ops = [];
+  const A = FB.buildIndex(before), B = FB.buildIndex(after);
+  const nodeKeys = ['label', 'shape', 'type', 'status', 'description', 'owner', 'parent', 'style', 'fillColor', 'align', 'valign', 'scale', 'moduleRef', 'tags', 'w', 'h'];
+  for (const n of after.nodes) {
+    const o = A.nodes.get(n.id);
+    if (!o) { ops.push({ t: 'nadd', n: FB.clone(n) }); kinds.add('structure'); continue; }
+    if ((o.x || 0) !== (n.x || 0) || (o.y || 0) !== (n.y || 0) || (o.w || 0) !== (n.w || 0) || (o.h || 0) !== (n.h || 0)) {
+      ops.push({ t: 'npos', id: n.id, x0: o.x, y0: o.y, w0: o.w, h0: o.h, x1: n.x, y1: n.y, w1: n.w, h1: n.h });
+      kinds.add('positions');
+    }
+    if (!FB.entityEq(o, n, nodeKeys)) {
+      ops.push({ t: 'nrep', id: n.id, from: FB.clone(o), to: FB.clone(n) });
+      if (o.label !== n.label || o.type !== n.type || o.status !== n.status || o.shape !== n.shape) kinds.add('labels');
+      if ((o.parent || null) !== (n.parent || null)) kinds.add('hierarchy');
+      if (o.description !== n.description || o.owner !== n.owner || JSON.stringify(o.tags || []) !== JSON.stringify(n.tags || [])) kinds.add('labels');
+    }
+  }
+  for (const n of before.nodes) if (!B.nodes.has(n.id)) { ops.push({ t: 'ndel', n: FB.clone(n) }); kinds.add('structure'); }
+  const edgeKeys = ['source', 'target', 'label', 'relationshipType', 'description', 'stroke', 'head', 'bidir', 'arrowStyle', 'colorOverride'];
+  for (const e of after.edges) {
+    const o = A.edges.get(e.id);
+    if (!o) { ops.push({ t: 'eadd', e: FB.clone(e) }); kinds.add('connections'); continue; }
+    if (!FB.entityEq(o, e, edgeKeys)) {
+      ops.push({ t: 'erep', id: e.id, from: FB.clone(o), to: FB.clone(e) });
+      kinds.add('connections');
+    }
+  }
+  for (const e of before.edges) if (!B.edges.has(e.id)) { ops.push({ t: 'edel', e: FB.clone(e) }); kinds.add('connections'); }
+  if (JSON.stringify(before.groups || []) !== JSON.stringify(after.groups || [])) {
+    ops.push({ t: 'groups', from: FB.clone(before.groups || []), to: FB.clone(after.groups || []) });
+    kinds.add('hierarchy');
+  }
+  if (JSON.stringify(before.modules || []) !== JSON.stringify(after.modules || [])) {
+    ops.push({ t: 'modules', from: FB.clone(before.modules || []), to: FB.clone(after.modules || []) });
+    kinds.add('hierarchy'); kinds.add('structure');
+  }
+  if (JSON.stringify(before.notes || []) !== JSON.stringify(after.notes || [])) {
+    ops.push({ t: 'notes', from: FB.clone(before.notes || []), to: FB.clone(after.notes || []) });
+    kinds.add('labels');
+  }
+  if (JSON.stringify(before.board || {}) !== JSON.stringify(after.board || {})) {
+    ops.push({ t: 'board', from: FB.clone(before.board || {}), to: FB.clone(after.board || {}) });
+    kinds.add('metadata');
+  }
+  if (before.project && after.project && before.project.name !== after.project.name) {
+    ops.push({ t: 'pname', from: before.project.name, to: after.project.name });
+    kinds.add('metadata');
+  }
+  if (JSON.stringify(before.metadata || {}) !== JSON.stringify(after.metadata || {})) {
+    ops.push({ t: 'meta', from: FB.clone(before.metadata || {}), to: FB.clone(after.metadata || {}) });
+    kinds.add('metadata');
+  }
+  return { kinds: [...kinds], ops };
+};
+FB.applyDeltaOps = (g, ops, invert) => {
+  const list = invert ? ops.slice().reverse() : ops;
+  const nodeBy = new Map(g.nodes.map((n) => [n.id, n]));
+  const edgeBy = new Map(g.edges.map((e) => [e.id, e]));
+  const replaceArr = (key, val) => { g[key] = FB.clone(val); };
+  for (const op of list) {
+    if (op.t === 'npos') {
+      const n = nodeBy.get(op.id); if (!n) continue;
+      n.x = invert ? op.x0 : op.x1; n.y = invert ? op.y0 : op.y1;
+      if (invert) { if (op.w0 !== undefined) n.w = op.w0; if (op.h0 !== undefined) n.h = op.h0; }
+      else { if (op.w1 !== undefined) n.w = op.w1; if (op.h1 !== undefined) n.h = op.h1; }
+    } else if (op.t === 'nadd') {
+      if (invert) { g.nodes = g.nodes.filter((n) => n.id !== op.n.id); nodeBy.delete(op.n.id); }
+      else { const n = FB.clone(op.n); g.nodes.push(n); nodeBy.set(n.id, n); }
+    } else if (op.t === 'ndel') {
+      if (invert) { const n = FB.clone(op.n); g.nodes.push(n); nodeBy.set(n.id, n); }
+      else { g.nodes = g.nodes.filter((n) => n.id !== op.n.id); nodeBy.delete(op.n.id); }
+    } else if (op.t === 'nrep') {
+      const src = invert ? op.from : op.to;
+      const i = g.nodes.findIndex((n) => n.id === op.id);
+      if (i >= 0) { g.nodes[i] = FB.clone(src); nodeBy.set(op.id, g.nodes[i]); }
+    } else if (op.t === 'eadd') {
+      if (invert) { g.edges = g.edges.filter((e) => e.id !== op.e.id); edgeBy.delete(op.e.id); }
+      else { const e = FB.clone(op.e); g.edges.push(e); edgeBy.set(e.id, e); }
+    } else if (op.t === 'edel') {
+      if (invert) { const e = FB.clone(op.e); g.edges.push(e); edgeBy.set(e.id, e); }
+      else { g.edges = g.edges.filter((e) => e.id !== op.e.id); edgeBy.delete(op.e.id); }
+    } else if (op.t === 'erep') {
+      const src = invert ? op.from : op.to;
+      const i = g.edges.findIndex((e) => e.id === op.id);
+      if (i >= 0) { g.edges[i] = FB.clone(src); edgeBy.set(op.id, g.edges[i]); }
+    } else if (op.t === 'groups' || op.t === 'modules' || op.t === 'notes' || op.t === 'board' || op.t === 'meta') {
+      const key = op.t === 'meta' ? 'metadata' : op.t;
+      replaceArr(key, invert ? op.from : op.to);
+    } else if (op.t === 'pname' && g.project) {
+      g.project.name = invert ? op.from : op.to;
+    }
+  }
+};
+FB.applyHistoryOps = FB.applyDeltaOps;
+FB.histBytes = (e) => {
+  try { return JSON.stringify(e.kind === 'snap' ? e.snap : e.ops).length; }
+  catch (_) { return 250000; }
+};
+
+FB.generateStress = (kind, count, extra) => {
+  const g = FB.emptyGraph(`Stress ${kind} ${count}`);
+  const n = Math.max(2, count | 0);
+  const extras = extra || {};
+  const node = (i, o) => {
+    const labels = extras.longLabels ? (`Block ${i} — ${'throughput and failover '.repeat(3)}${i}`) : (`Block ${i}`);
+    const shapes = ['rect', 'round', 'stadium', 'diamond', 'cylinder'];
+    return FB.makeNode(labels, Object.assign({
+      x: 0, y: 0, type: i % 7 === 0 ? 'Service' : i % 5 === 0 ? 'Database' : 'Job',
+      status: i % 11 === 0 ? 'blocked' : i % 9 === 0 ? 'done' : '',
+      shape: extras.varied ? shapes[i % shapes.length] : 'rect',
+      scale: extras.varied && i % 17 === 0 ? 1.4 : 1,
+      w: extras.varied && i % 13 === 0 ? 220 : undefined,
+      h: extras.varied && i % 13 === 0 ? 72 : undefined
+    }, o || {}));
+  };
+  if (kind === 'chain') {
+    let prev = null;
+    for (let i = 0; i < n; i++) {
+      const nd = node(i, { x: i * 180, y: 0 });
+      g.nodes.push(nd);
+      if (prev) g.edges.push(FB.makeEdge(prev.id, nd.id));
+      prev = nd;
+    }
+    if (n > 8) g.edges.push(FB.makeEdge(g.nodes[n - 1].id, g.nodes[Math.floor(n / 3)].id, { label: 'feedback' }));
+  } else if (kind === 'branch') {
+    const root = node(0, { x: 0, y: 0 }); g.nodes.push(root);
+    for (let i = 1; i < n; i++) {
+      const parent = g.nodes[Math.floor((i - 1) / 3)];
+      const nd = node(i, { x: (i % 24) * 160, y: Math.floor(i / 24) * 90 });
+      g.nodes.push(nd);
+      g.edges.push(FB.makeEdge(parent.id, nd.id));
+    }
+    if (n > 20) g.edges.push(FB.makeEdge(g.nodes[n - 1].id, g.nodes[2].id, { label: 'feedback' }));
+  } else if (kind === 'hub') {
+    const hubs = Math.max(1, Math.min(12, extras.hubs || 4));
+    for (let i = 0; i < n; i++) g.nodes.push(node(i, { x: (i % 40) * 140, y: Math.floor(i / 40) * 80 }));
+    for (let i = hubs; i < n; i++) g.edges.push(FB.makeEdge(g.nodes[i % hubs].id, g.nodes[i].id));
+  } else if (kind === 'cycles') {
+    for (let i = 0; i < n; i++) g.nodes.push(node(i, { x: (i % 30) * 150, y: Math.floor(i / 30) * 90 }));
+    for (let i = 0; i < n; i++) g.edges.push(FB.makeEdge(g.nodes[i].id, g.nodes[(i + 1) % n].id));
+    for (let i = 0; i < n; i += 11) g.edges.push(FB.makeEdge(g.nodes[i].id, g.nodes[(i + 7) % n].id));
+  } else if (kind === 'disconnected') {
+    for (let i = 0; i < n; i++) g.nodes.push(node(i, { x: (i % 36) * 150, y: Math.floor(i / 36) * 80 }));
+  } else if (kind === 'modules') {
+    const per = extras.perModule || 25;
+    const modCount = Math.max(1, Math.ceil(n / per));
+    let made = 0;
+    for (let m = 0; m < modCount && made < n; m++) {
+      const take = Math.min(per, n - made);
+      const ids = [];
+      for (let i = 0; i < take; i++) {
+        const nd = node(made + i, { x: (i % 6) * 160, y: Math.floor(i / 6) * 80 });
+        g.nodes.push(nd); ids.push(nd.id);
+      }
+      if (ids.length > 1) {
+        for (let i = 1; i < ids.length; i++) g.edges.push(FB.makeEdge(ids[Math.floor((i - 1) / 2)], ids[i]));
+      }
+      const mod = FB.mut.createModule(g, ids, `Module ${m + 1}`);
+      if (mod) {
+        const mn = g.nodes.find((x) => x.id === mod.nodeId);
+        if (mn) { mn.x = (m % 8) * 260; mn.y = Math.floor(m / 8) * 160; }
+      }
+      made += take;
+    }
+  } else {
+    const root = node(0, { x: 0, y: 0 }); g.nodes.push(root);
+    for (let i = 1; i < n; i++) {
+      const nd = node(i, { x: (i % 28) * 150, y: Math.floor(i / 28) * 88 });
+      g.nodes.push(nd);
+      if (i % 17 === 0) continue;
+      g.edges.push(FB.makeEdge(g.nodes[Math.floor(Math.random() * i)].id, nd.id));
+    }
+    const grpSize = 8;
+    for (let i = 0; i + grpSize < Math.min(n, 400); i += 40) {
+      FB.mut.createGroup(g, g.nodes.slice(i, i + grpSize).map((x) => x.id), `Group ${Math.floor(i / 40) + 1}`);
+    }
+  }
+  g.project.name = `Stress · ${kind} · ${g.nodes.length} blocks`;
+  return g;
 };
 
 /* ============================================================================
@@ -2057,20 +2437,66 @@ FB.mut = {
     }
     return created.map((c) => c.id);
   },
-  createModule(g, ids, name) {
+  createModule(g, ids, name, opts) {
     const idx = FB.index(g);
     const members = ids.map((id) => idx.nodes.get(id)).filter(Boolean);
     if (!members.length) return null;
+    const o = opts || {};
     const ctx = members[0].parent || null;
     const same = members.filter((n) => (n.parent || null) === ctx);
+    if (!same.length) return null;
     const cx = same.reduce((s, n) => s + n.x, 0) / same.length;
     const cy = same.reduce((s, n) => s + n.y, 0) / same.length;
-    const modNode = FB.makeNode(name || 'Module', { parent: ctx, x: cx, y: cy, type: 'module' });
-    const mod = { id: FB.uid('m'), nodeId: modNode.id, name: modNode.label, collapsed: true, masterModuleId: null, linked: false, moduleVersion: 1, sourceModuleId: null };
+    const extra = { parent: ctx, x: cx, y: cy, type: 'module' };
+    if (o.fillColor) extra.fillColor = o.fillColor;
+    if (o.shape) extra.shape = o.shape;
+    const modNode = FB.makeNode(name || 'Module', extra);
+    const mod = { id: FB.uid('m'), nodeId: modNode.id, name: modNode.label, collapsed: o.collapsed !== false, masterModuleId: null, linked: false, moduleVersion: 1, sourceModuleId: null };
     g.nodes.push(modNode); g.modules.push(mod);
+    const taken = new Set(same.map((n) => n.id));
     // normalize child positions around origin so entering the module shows them centered
     for (const n of same) { n.parent = mod.id; n.x -= cx; n.y -= cy; }
-    for (const gr of g.groups) gr.nodeIds = gr.nodeIds.filter((id) => !same.some((n) => n.id === id));
+    if (!o.keepGroups) {
+      for (const gr of g.groups) gr.nodeIds = gr.nodeIds.filter((id) => !taken.has(id));
+    } else {
+      for (const gr of g.groups) {
+        const inside = gr.nodeIds.filter((id) => taken.has(id));
+        if (!inside.length) continue;
+        if (inside.length === gr.nodeIds.length) gr.parent = mod.id;
+        else gr.nodeIds = gr.nodeIds.filter((id) => !taken.has(id));
+      }
+    }
+    return mod;
+  },
+  convertGroupToModule(g, groupId, opts) {
+    const o = opts || {};
+    const gr = (g.groups || []).find((x) => x.id === groupId);
+    if (!gr || !gr.nodeIds || !gr.nodeIds.length) return null;
+    const nested = [];
+    const walk = (id) => {
+      for (const child of g.groups.filter((x) => x.parentGroupId === id)) {
+        nested.push(child);
+        walk(child.id);
+      }
+    };
+    walk(gr.id);
+    const memberIds = [...new Set([...gr.nodeIds, ...nested.flatMap((x) => x.nodeIds || [])])];
+    const appearance = { fillColor: gr.color, keepGroups: true, collapsed: o.collapsed !== false };
+    g.groups = g.groups.filter((x) => x.id !== gr.id);
+    for (const child of nested) {
+      if (child.parentGroupId === gr.id) child.parentGroupId = null;
+    }
+    const mod = FB.mut.createModule(g, memberIds, gr.name || 'Module', appearance);
+    if (!mod) return null;
+    for (const child of nested) {
+      if ((g.groups || []).some((x) => x.id === child.id)) child.parent = mod.id;
+    }
+    for (const nt of g.notes) {
+      if (nt.targetType === 'group' && nt.targetId === groupId) {
+        nt.targetType = 'module';
+        nt.targetId = mod.nodeId;
+      }
+    }
     return mod;
   },
   dissolveModule(g, moduleId) {
@@ -2100,8 +2526,37 @@ FB.mut = {
     g.groups = g.groups.filter((x) => x.nodeIds.length || g.groups.some((y) => y.parentGroupId === x.id));
     return gr;
   },
-  convertAllGroupsToModules(g) {
+  convertOneGroupInBatch(g, gr, consumed, opts) {
+    if (!g || !g.groups) return null;
+    if (!g.groups.some((x) => x.id === gr.id)) return null;
+    if (!gr.nodeIds || !gr.nodeIds.length) {
+      g.groups = g.groups.filter((x) => x.id !== gr.id);
+      return null;
+    }
+    const o = opts || {};
+    const idx = FB.index(g);
+    const liveIds = gr.nodeIds.filter((id) => (idx && idx.nodes ? idx.nodes.has(id) : g.nodes.some((n) => n.id === id)) && !consumed.has(id));
+    if (!liveIds.length) {
+      g.groups = g.groups.filter((x) => x.id !== gr.id);
+      return null;
+    }
+    gr.nodeIds = liveIds;
+    const parentGroupId = gr.parentGroupId;
+    const mod = FB.mut.convertGroupToModule(g, gr.id, { collapsed: o.collapsed !== false });
+    if (mod) {
+      consumed.add(mod.nodeId);
+      for (const n of g.nodes) if (n.parent === mod.id) consumed.add(n.id);
+      if (parentGroupId) {
+        const p = g.groups.find((x) => x.id === parentGroupId);
+        if (p && !p.nodeIds.includes(mod.nodeId)) p.nodeIds.push(mod.nodeId);
+      }
+      return mod;
+    }
+    return null;
+  },
+  convertAllGroupsToModules(g, opts) {
     if (!g || !g.groups || !g.groups.length) return [];
+    const o = opts || {};
     const getDepth = (gr) => {
       let d = 0; let cur = gr; const seen = new Set();
       while (cur && cur.parentGroupId && !seen.has(cur.parentGroupId)) {
@@ -2111,21 +2566,15 @@ FB.mut = {
       }
       return d;
     };
+    // Deepest first so a parent group receives the child module node instead of
+    // duplicating already-converted membership.
     const sorted = [...g.groups].sort((a, b) => getDepth(b) - getDepth(a));
     const createdModules = [];
+    const consumed = new Set();
     for (const gr of sorted) {
-      if (!gr.nodeIds || !gr.nodeIds.length) continue;
-      g.groups = g.groups.filter((x) => x.id !== gr.id);
-      const mod = FB.mut.createModule(g, gr.nodeIds, gr.name || 'Module');
-      if (mod) {
-        createdModules.push(mod);
-        if (gr.parentGroupId) {
-          const p = g.groups.find((x) => x.id === gr.parentGroupId);
-          if (p && !p.nodeIds.includes(mod.nodeId)) p.nodeIds.push(mod.nodeId);
-        }
-      }
+      const mod = FB.mut.convertOneGroupInBatch(g, gr, consumed, o);
+      if (mod) createdModules.push(mod);
     }
-    g.groups = [];
     return createdModules;
   },
   moveToModule(g, nodeId, moduleId) {
@@ -2146,311 +2595,724 @@ FB.mut = {
  * barycentric crossing reduction, centered coordinate assignment.
  * nodes: [{id,w,h}], edges: [{source,target}] → Map id→{x,y} (center coords)
  * ==========================================================================*/
+/* LAYOUT-ENGINE:BEGIN */
 FB.layout = (nodes, edges, dir, opts) => {
-  const o = Object.assign({ rankGap: 96, nodeGap: 36, componentGap: 60, groups: [] }, opts || {});
-  const ids = nodes.map((n) => n.id);
-  if (!ids.length) { const empty = new Map(); empty.routes = new Map(); return empty; }
-  const size = new Map(nodes.map((n) => [n.id, n]));
-  const horizontal = dir === 'LR' || dir === 'RL';
-  const reverse = dir === 'RL' || dir === 'BT';
-
-  const E = edges.filter((e) => size.has(e.source) && size.has(e.target) && e.source !== e.target);
-
-  // Group membership mapping
-  const groupMap = new Map();
-  if (o.groups && Array.isArray(o.groups)) {
-    o.groups.forEach((g) => {
-      (g.nodeIds || []).forEach((nid) => groupMap.set(nid, g.id));
-    });
-  }
-
-  // Find weakly connected components
-  const compAdj = new Map(ids.map((id) => [id, []]));
-  E.forEach((e) => {
-    compAdj.get(e.source).push(e.target);
-    compAdj.get(e.target).push(e.source);
-  });
-  const visitedComp = new Set();
-  const components = [];
-  for (const id of ids) {
-    if (!visitedComp.has(id)) {
-      const comp = [];
-      const q = [id];
-      visitedComp.add(id);
-      while (q.length) {
-        const u = q.shift();
-        comp.push(u);
-        for (const v of compAdj.get(u)) {
-          if (!visitedComp.has(v)) {
-            visitedComp.add(v);
-            q.push(v);
-          }
-        }
-      }
-      components.push(comp);
-    }
-  }
-
+  const o = Object.assign({
+    rankGap: 96, nodeGap: 36, componentGap: 60, groups: [],
+    maxDummiesPerEdge: 24, groupStrength: 0.22
+  }, opts || {});
   const allRes = new Map();
   const allRoutes = new Map();
-  let compCrossOffset = 0;
+  const finish = () => { allRes.routes = allRoutes; return allRes; };
 
-  for (const compIds of components) {
-    const compEdges = E.filter((e) => compIds.includes(e.source) && compIds.includes(e.target));
+  // Keep the first occurrence of an id. GraphIR normally guarantees unique ids, but
+  // this makes layout safe to call while an import or edit is still being reconciled.
+  const size = new Map();
+  const ids = [];
+  for (const n of (Array.isArray(nodes) ? nodes : [])) {
+    if (!n || n.id === undefined || n.id === null || size.has(n.id)) continue;
+    size.set(n.id, n);
+    ids.push(n.id);
+  }
+  if (!ids.length) return finish();
 
-    // 1. Cycle Breaking via DFS
-    const adj = new Map(compIds.map((id) => [id, []]));
-    compEdges.forEach((e, i) => adj.get(e.source).push({ target: e.target, edge: e, index: i }));
+  const horizontal = dir === 'LR' || dir === 'RL';
+  const reverse = dir === 'RL' || dir === 'BT';
+  const nodeGap = Number.isFinite(o.nodeGap) ? Math.max(0, o.nodeGap) : 36;
+  const rankGap = Number.isFinite(o.rankGap) ? Math.max(0, o.rankGap) : 96;
+  const componentGap = Number.isFinite(o.componentGap) ? Math.max(0, o.componentGap) : 60;
+  const algorithm = String(o.algorithm || o.mode || 'layered').toLowerCase();
 
-    const state = new Map();
-    const reversedEdgeIndices = new Set();
-
-    function dfs(u) {
-      state.set(u, 1);
-      for (const { target: v, index: i } of adj.get(u)) {
-        if (state.get(v) === 1) reversedEdgeIndices.add(i);
-        else if (!state.get(v)) dfs(v);
-      }
-      state.set(u, 2);
+  const mirrorIfNeeded = () => {
+    if (!reverse || !allRes.size) return;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of allRes.values()) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
     }
-
-    const inDegMap = new Map(compIds.map((id) => [id, 0]));
-    compEdges.forEach((e) => inDegMap.set(e.target, (inDegMap.get(e.target) || 0) + 1));
-    const sources = compIds.filter((id) => inDegMap.get(id) === 0);
-    for (const id of [...sources, ...compIds]) {
-      if (!state.get(id)) dfs(id);
+    for (const [id, p] of allRes) {
+      allRes.set(id, horizontal
+        ? { x: maxX - (p.x - minX), y: p.y }
+        : { x: p.x, y: maxY - (p.y - minY) });
     }
+    for (const [key, pts] of allRoutes) {
+      allRoutes.set(key, pts.map((p) => (horizontal
+        ? { x: maxX - (p.x - minX), y: p.y }
+        : { x: p.x, y: maxY - (p.y - minY) })));
+    }
+  };
 
-    const dagOut = new Map(compIds.map((id) => [id, []]));
-    const dagIn = new Map(compIds.map((id) => [id, []]));
-    compEdges.forEach((e, i) => {
-      const [s, t] = reversedEdgeIndices.has(i) ? [e.target, e.source] : [e.source, e.target];
-      dagOut.get(s).push({ target: t, edge: e });
-      dagIn.get(t).push({ source: s, edge: e });
+  // A deliberately cheap fallback for disconnected collections. It is exposed as
+  // opts.mode/algorithm = 'grid' or 'pack' and keeps the layered algorithm as default.
+  if (algorithm === 'grid' || algorithm === 'pack') {
+    let maxW = 1, maxH = 1;
+    for (const id of ids) {
+      const n = size.get(id);
+      maxW = Math.max(maxW, Number.isFinite(n.w) ? Math.max(1, n.w) : 120);
+      maxH = Math.max(maxH, Number.isFinite(n.h) ? Math.max(1, n.h) : 48);
+    }
+    const aspect = (maxH + nodeGap) / Math.max(1, maxW + nodeGap);
+    const columns = Math.max(1, Math.ceil(Math.sqrt(ids.length * aspect)));
+    const rows = Math.ceil(ids.length / columns);
+    const totalW = (columns - 1) * (maxW + nodeGap);
+    const totalH = (rows - 1) * (maxH + nodeGap);
+    for (let i = 0; i < ids.length; i++) {
+      const column = i % columns;
+      const row = Math.floor(i / columns);
+      allRes.set(ids[i], {
+        x: column * (maxW + nodeGap) - totalW / 2,
+        y: row * (maxH + nodeGap) - totalH / 2
+      });
+    }
+    mirrorIfNeeded();
+    return finish();
+  }
+
+  const edgeRecords = [];
+  for (let i = 0; i < (Array.isArray(edges) ? edges.length : 0); i++) {
+    const edge = edges[i];
+    if (!edge || !size.has(edge.source) || !size.has(edge.target) || edge.source === edge.target) continue;
+    edgeRecords.push({
+      source: edge.source,
+      target: edge.target,
+      edge,
+      index: i,
+      key: edge.id || `${edge.source}>${edge.target}`
     });
+  }
 
-    // 2. Topological Sort & Longest-Path Layering
-    const topoOrder = [];
-    const inDeg = new Map(compIds.map((id) => [id, dagIn.get(id).length]));
-    const q = compIds.filter((id) => inDeg.get(id) === 0);
-    while (q.length) {
-      const u = q.shift();
-      topoOrder.push(u);
-      for (const { target: v } of dagOut.get(u)) {
-        inDeg.set(v, inDeg.get(v) - 1);
-        if (inDeg.get(v) === 0) q.push(v);
+  // Group ordering is a soft tie-breaker: it keeps peers together without moving a
+  // group against the topology that defines the ranks.
+  const groupMap = new Map();
+  const groupOrder = new Map();
+  if (Array.isArray(o.groups)) {
+    for (let i = 0; i < o.groups.length; i++) {
+      const group = o.groups[i];
+      if (!group) continue;
+      groupOrder.set(group.id, i);
+      for (const nodeId of (Array.isArray(group.nodeIds) ? group.nodeIds : [])) {
+        if (size.has(nodeId)) groupMap.set(nodeId, group.id);
       }
     }
-    for (const id of compIds) if (!topoOrder.includes(id)) topoOrder.push(id);
+  }
+  const groupStrength = Number.isFinite(o.groupStrength)
+    ? Math.max(0, Math.min(0.8, o.groupStrength)) : 0.22;
+
+  // Build components and assign their edges in one pass. The previous implementation
+  // filtered all edges for every component and used Array#includes on every edge.
+  const compAdj = new Map();
+  for (const id of ids) compAdj.set(id, []);
+  for (const rec of edgeRecords) {
+    compAdj.get(rec.source).push(rec.target);
+    compAdj.get(rec.target).push(rec.source);
+  }
+  const componentOf = new Map();
+  const components = [];
+  for (const seed of ids) {
+    if (componentOf.has(seed)) continue;
+    const componentIndex = components.length;
+    const component = [];
+    const queue = [seed];
+    componentOf.set(seed, componentIndex);
+    for (let head = 0; head < queue.length; head++) {
+      const id = queue[head];
+      component.push(id);
+      for (const neighbor of compAdj.get(id)) {
+        if (!componentOf.has(neighbor)) {
+          componentOf.set(neighbor, componentIndex);
+          queue.push(neighbor);
+        }
+      }
+    }
+    components.push(component);
+  }
+  const componentEdges = components.map(() => []);
+  for (const rec of edgeRecords) componentEdges[componentOf.get(rec.source)].push(rec);
+
+  let compCrossOffset = 0;
+  for (let componentIndex = 0; componentIndex < components.length; componentIndex++) {
+    const compIds = components[componentIndex];
+    const compEdges = componentEdges[componentIndex];
+
+    // 1. Break feedback edges with an iterative DFS. Recursive traversal previously
+    // overflowed the call stack for a 10,000-node chain or cycle.
+    const adj = new Map();
+    const originalInDegree = new Map();
+    for (const id of compIds) { adj.set(id, []); originalInDegree.set(id, 0); }
+    for (const rec of compEdges) {
+      adj.get(rec.source).push(rec);
+      originalInDegree.set(rec.target, originalInDegree.get(rec.target) + 1);
+    }
+    const traversalStarts = [];
+    for (const id of compIds) if (originalInDegree.get(id) === 0) traversalStarts.push(id);
+    for (const id of compIds) traversalStarts.push(id);
+
+    const state = new Map(); // 1 = visiting, 2 = complete
+    const reversedEdgeIndices = new Set();
+    for (const start of traversalStarts) {
+      if (state.has(start)) continue;
+      state.set(start, 1);
+      const stack = [{ id: start, next: 0 }];
+      while (stack.length) {
+        const frame = stack[stack.length - 1];
+        const outgoing = adj.get(frame.id);
+        if (frame.next >= outgoing.length) {
+          state.set(frame.id, 2);
+          stack.pop();
+          continue;
+        }
+        const rec = outgoing[frame.next++];
+        const targetState = state.get(rec.target) || 0;
+        if (targetState === 1) {
+          reversedEdgeIndices.add(rec.index);
+        } else if (targetState === 0) {
+          state.set(rec.target, 1);
+          stack.push({ id: rec.target, next: 0 });
+        }
+      }
+    }
+
+    const dagOut = new Map();
+    const dagIn = new Map();
+    for (const id of compIds) { dagOut.set(id, []); dagIn.set(id, []); }
+    for (const rec of compEdges) {
+      const source = reversedEdgeIndices.has(rec.index) ? rec.target : rec.source;
+      const target = reversedEdgeIndices.has(rec.index) ? rec.source : rec.target;
+      dagOut.get(source).push({ target, rec });
+      dagIn.get(target).push({ source, rec });
+    }
+
+    // 2. Topological order and longest-path ranks. Queue heads avoid Array#shift's
+    // repeated reindexing cost; every edge is now processed a constant number of times.
+    const inDegree = new Map();
+    const ready = [];
+    for (const id of compIds) {
+      const degree = dagIn.get(id).length;
+      inDegree.set(id, degree);
+      if (degree === 0) ready.push(id);
+    }
+    const topoOrder = [];
+    for (let head = 0; head < ready.length; head++) {
+      const id = ready[head];
+      topoOrder.push(id);
+      for (const link of dagOut.get(id)) {
+        const nextDegree = inDegree.get(link.target) - 1;
+        inDegree.set(link.target, nextDegree);
+        if (nextDegree === 0) ready.push(link.target);
+      }
+    }
+    // This guard should not normally run after DFS cycle breaking, but still returns
+    // a deterministic layout if malformed input leaves an unresolved cycle behind.
+    if (topoOrder.length !== compIds.length) {
+      const ordered = new Set(topoOrder);
+      for (const id of compIds) if (!ordered.has(id)) topoOrder.push(id);
+    }
 
     const rank = new Map();
-    for (const u of topoOrder) {
-      let r = 0;
-      for (const { source: p } of dagIn.get(u)) {
-        r = Math.max(r, (rank.get(p) ?? 0) + 1);
-      }
-      rank.set(u, r);
-    }
-
-    // Tighten ranks: pull source-less nodes closer to children
-    for (const u of topoOrder.slice().reverse()) {
-      if (dagIn.get(u).length === 0 && dagOut.get(u).length > 0) {
-        const minChildRank = Math.min(...dagOut.get(u).map(({ target: v }) => rank.get(v)));
-        rank.set(u, Math.max(0, minChildRank - 1));
+    for (const id of compIds) rank.set(id, 0);
+    for (const id of topoOrder) {
+      const nextRank = rank.get(id) + 1;
+      for (const link of dagOut.get(id)) {
+        if (nextRank > rank.get(link.target)) rank.set(link.target, nextRank);
       }
     }
+    // Preserve the original source tightening while avoiding transient arrays.
+    for (let i = topoOrder.length - 1; i >= 0; i--) {
+      const id = topoOrder[i];
+      const outgoing = dagOut.get(id);
+      if (dagIn.get(id).length || !outgoing.length) continue;
+      let minChildRank = Infinity;
+      for (const link of outgoing) minChildRank = Math.min(minChildRank, rank.get(link.target));
+      if (Number.isFinite(minChildRank)) rank.set(id, Math.max(0, minChildRank - 1));
+    }
 
-    const maxRank = Math.max(0, ...rank.values());
-
-    // 3. Normalization (Virtual Dummy Nodes for Multi-Rank Edges)
-    const dummyNodes = new Map();
-    const edgeRoutes = new Map();
+    let maxRank = 0;
+    for (const id of compIds) maxRank = Math.max(maxRank, rank.get(id));
     const layerNodes = Array.from({ length: maxRank + 1 }, () => []);
+    for (const id of compIds) layerNodes[rank.get(id)].push(id);
 
-    for (const id of compIds) {
-      layerNodes[rank.get(id)].push(id);
-    }
+    // 3. Normalize long edges with a bounded number of virtual nodes. A single edge
+    // spanning 10,000 ranks used to allocate 9,999 dummies. Sampling keeps useful
+    // routing anchors while bounding both memory and crossing-reduction work.
+    const dummyNodes = new Set();
+    const normalizedOut = new Map();
+    const normalizedIn = new Map();
+    for (const id of compIds) { normalizedOut.set(id, []); normalizedIn.set(id, []); }
+    const addNormalized = (source, target) => {
+      if (!normalizedOut.has(source)) normalizedOut.set(source, []);
+      if (!normalizedIn.has(target)) normalizedIn.set(target, []);
+      normalizedOut.get(source).push(target);
+      normalizedIn.get(target).push(source);
+    };
+    const routeDummyIds = new Map();
+    const directRouteFallbacks = [];
+    const maxDummiesPerEdge = Number.isFinite(o.maxDummiesPerEdge)
+      ? Math.max(0, Math.floor(o.maxDummiesPerEdge)) : 24;
+    const maxDummyNodes = Number.isFinite(o.maxDummyNodes)
+      ? Math.max(0, Math.floor(o.maxDummyNodes))
+      : Math.max(2000, Math.min(30000, ids.length * 2));
+    let dummyCount = 0;
+    let dummySerial = 0;
 
-    const normalizedOut = new Map(compIds.map((id) => [id, []]));
-    const normalizedIn = new Map(compIds.map((id) => [id, []]));
-
-    for (const e of compEdges) {
-      const s = e.source, t = e.target;
-      const rS = rank.get(s), rT = rank.get(t);
-      const forward = rT > rS;
-      const fromR = forward ? rS : rT;
-      const toR = forward ? rT : rS;
-      const fromId = forward ? s : t;
-      const toId = forward ? t : s;
-
-      if (forward && toR - fromR > 1) {
-        const dummies = [];
-        let prevId = fromId;
-        for (let r = fromR + 1; r < toR; r++) {
-          const dummyId = `__d_${e.id || s + '_' + t}_${r}`;
-          const dummy = { id: dummyId, rank: r, isDummy: true, edgeId: e.id, w: 24, h: 24 };
-          dummyNodes.set(dummyId, dummy);
-          layerNodes[r].push(dummyId);
-          dummies.push(dummyId);
-
-          if (!normalizedOut.has(prevId)) normalizedOut.set(prevId, []);
-          normalizedOut.get(prevId).push(dummyId);
-          if (!normalizedIn.has(dummyId)) normalizedIn.set(dummyId, []);
-          normalizedIn.get(dummyId).push(prevId);
-
-          prevId = dummyId;
-        }
-        if (!normalizedOut.has(prevId)) normalizedOut.set(prevId, []);
-        normalizedOut.get(prevId).push(toId);
-        if (!normalizedIn.has(toId)) normalizedIn.set(toId, []);
-        normalizedIn.get(toId).push(prevId);
-
-        edgeRoutes.set(e.id || (s + '>' + t), forward ? dummies : dummies.slice().reverse());
-      } else {
-        normalizedOut.get(fromId).push(toId);
-        normalizedIn.get(toId).push(fromId);
+    for (const rec of compEdges) {
+      const sourceRank = rank.get(rec.source);
+      const targetRank = rank.get(rec.target);
+      if (sourceRank === targetRank) {
+        addNormalized(rec.source, rec.target);
+        continue;
       }
+      const originalForward = sourceRank < targetRank;
+      const lowId = originalForward ? rec.source : rec.target;
+      const highId = originalForward ? rec.target : rec.source;
+      const lowRank = originalForward ? sourceRank : targetRank;
+      const highRank = originalForward ? targetRank : sourceRank;
+      const interiorRanks = highRank - lowRank - 1;
+      if (interiorRanks <= 0) {
+        addNormalized(lowId, highId);
+        continue;
+      }
+
+      const available = Math.max(0, maxDummyNodes - dummyCount);
+      const wanted = Math.min(interiorRanks, maxDummiesPerEdge, available);
+      if (!wanted) {
+        addNormalized(lowId, highId);
+        directRouteFallbacks.push({ key: rec.key, lowId, highId });
+        continue;
+      }
+
+      const dummyRanks = [];
+      const seenRanks = new Set();
+      for (let i = 0; i < wanted; i++) {
+        const sampledRank = Math.max(lowRank + 1, Math.min(highRank - 1,
+          Math.round(lowRank + ((i + 1) * (highRank - lowRank)) / (wanted + 1))));
+        if (!seenRanks.has(sampledRank)) { seenRanks.add(sampledRank); dummyRanks.push(sampledRank); }
+      }
+      dummyRanks.sort((a, b) => a - b);
+      const dummies = [];
+      let previous = lowId;
+      for (const dummyRank of dummyRanks) {
+        const dummyId = `\u0000fb-layout:${componentIndex}:${rec.index}:${dummySerial++}`;
+        dummyNodes.add(dummyId);
+        layerNodes[dummyRank].push(dummyId);
+        dummies.push(dummyId);
+        addNormalized(previous, dummyId);
+        previous = dummyId;
+        dummyCount++;
+      }
+      addNormalized(previous, highId);
+      routeDummyIds.set(rec.key, originalForward ? dummies : dummies.slice().reverse());
     }
 
-    // 4. Crossing Reduction with Group Preservation
+    // 4. Barycentric crossing reduction. Updating positions only for the layer that
+    // changed removes the old O(layer-count × node-count) work inside every sweep.
     const pos = new Map();
-    const updatePos = () => {
-      layerNodes.forEach((layer) => layer.forEach((id, idx) => pos.set(id, idx)));
-    };
-    updatePos();
-
-    const getBarycenter = (id, neighborsMap) => {
-      const nbs = neighborsMap.get(id) || [];
-      const valid = nbs.filter((v) => pos.has(v)).map((v) => pos.get(v));
-      const base = valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : pos.get(id);
-      const grp = groupMap.get(id);
-      if (grp) return base + 0.001;
-      return base;
-    };
-
-    for (let it = 0; it < 12; it++) {
-      for (let r = 1; r <= maxRank; r++) {
-        layerNodes[r].sort((a, b) => getBarycenter(a, normalizedIn) - getBarycenter(b, normalizedIn));
-        updatePos();
+    for (const layer of layerNodes) {
+      for (let i = 0; i < layer.length; i++) pos.set(layer[i], i);
+    }
+    const barycenter = (id, neighbors) => {
+      const list = neighbors.get(id);
+      let total = 0, count = 0;
+      if (list) {
+        for (const neighbor of list) {
+          const neighborPos = pos.get(neighbor);
+          if (neighborPos !== undefined) { total += neighborPos; count++; }
+        }
       }
-      for (let r = maxRank - 1; r >= 0; r--) {
-        layerNodes[r].sort((a, b) => getBarycenter(a, normalizedOut) - getBarycenter(b, normalizedOut));
-        updatePos();
+      return count ? total / count : (pos.get(id) || 0);
+    };
+    const sortLayer = (rankIndex, neighbors) => {
+      const layer = layerNodes[rankIndex];
+      if (layer.length < 2) return;
+      const entries = new Array(layer.length);
+      const groupTotals = new Map();
+      for (let i = 0; i < layer.length; i++) {
+        const id = layer[i];
+        const base = barycenter(id, neighbors);
+        const groupId = groupMap.get(id);
+        entries[i] = { id, base, order: i, groupId, score: base };
+        if (groupId !== undefined) {
+          const total = groupTotals.get(groupId) || { sum: 0, count: 0 };
+          total.sum += base;
+          total.count++;
+          groupTotals.set(groupId, total);
+        }
       }
+      for (const entry of entries) {
+        if (entry.groupId === undefined) continue;
+        const total = groupTotals.get(entry.groupId);
+        entry.score = entry.base * (1 - groupStrength) + (total.sum / total.count) * groupStrength;
+      }
+      entries.sort((a, b) => {
+        const delta = a.score - b.score;
+        if (Math.abs(delta) > 0.0001) return delta;
+        const aGroup = a.groupId === undefined ? Number.MAX_SAFE_INTEGER : (groupOrder.get(a.groupId) ?? Number.MAX_SAFE_INTEGER);
+        const bGroup = b.groupId === undefined ? Number.MAX_SAFE_INTEGER : (groupOrder.get(b.groupId) ?? Number.MAX_SAFE_INTEGER);
+        return aGroup - bGroup || a.order - b.order;
+      });
+      for (let i = 0; i < entries.length; i++) {
+        layer[i] = entries[i].id;
+        pos.set(layer[i], i);
+      }
+    };
+    const workNodeCount = compIds.length + dummyNodes.size;
+    const crossingPasses = Number.isFinite(o.crossingPasses)
+      ? Math.max(0, Math.floor(o.crossingPasses))
+      : (workNodeCount <= 1500 ? 12 : (workNodeCount <= 5000 ? 6 : 3));
+    for (let iteration = 0; iteration < crossingPasses; iteration++) {
+      for (let r = 1; r <= maxRank; r++) sortLayer(r, normalizedIn);
+      for (let r = maxRank - 1; r >= 0; r--) sortLayer(r, normalizedOut);
     }
 
-    // 5. Cross-Axis Coordinate Assignment (Brandes-Köpf / Balanced Alignment)
+    // 5. Balanced cross-axis assignment, expressed with loops instead of temporary
+    // arrays so large layers do not generate garbage on every pass.
     const getNodeCrossSize = (id) => {
       if (dummyNodes.has(id)) return 24;
       const n = size.get(id);
-      return horizontal ? (n.h || 40) : (n.w || 120);
+      const value = horizontal ? n.h : n.w;
+      return Number.isFinite(value) ? Math.max(1, value) : (horizontal ? 40 : 120);
     };
-
-    const cross = new Map();
-
-    layerNodes.forEach((L) => {
-      let c = 0;
-      L.forEach((id) => {
-        const s = getNodeCrossSize(id);
-        cross.set(id, c + s / 2);
-        c += s + o.nodeGap;
-      });
-      const shift = (c - o.nodeGap) / 2;
-      L.forEach((id) => cross.set(id, cross.get(id) - shift));
-    });
-
-    for (let it = 0; it < 8; it++) {
-      const pass = (r, neighborsMap) => {
-        const L = layerNodes[r];
-        const want = L.map((id) => {
-          const nbs = neighborsMap.get(id) || [];
-          const coords = nbs.map((v) => cross.get(v)).filter((v) => v !== undefined);
-          return coords.length ? coords.reduce((a, b) => a + b, 0) / coords.length : cross.get(id);
-        });
-
-        const placed = [];
-        L.forEach((id, i) => {
-          const s = getNodeCrossSize(id);
-          let c = want[i];
-          if (i > 0) {
-            const prevId = L[i - 1];
-            const prevS = getNodeCrossSize(prevId);
-            c = Math.max(c, placed[i - 1] + prevS / 2 + o.nodeGap + s / 2);
-          }
-          placed.push(c);
-        });
-
-        const meanWant = want.reduce((a, b) => a + b, 0) / (want.length || 1);
-        const meanPlaced = placed.reduce((a, b) => a + b, 0) / (placed.length || 1);
-        L.forEach((id, i) => cross.set(id, placed[i] + (meanWant - meanPlaced)));
-      };
-
-      for (let r = 1; r <= maxRank; r++) pass(r, normalizedIn);
-      for (let r = maxRank - 1; r >= 0; r--) pass(r, normalizedOut);
-    }
-
-    // 6. Main-Axis Coordinates
     const getNodeMainSize = (id) => {
       if (dummyNodes.has(id)) return 20;
       const n = size.get(id);
-      return horizontal ? (n.w || 150) : (n.h || 50);
+      const value = horizontal ? n.w : n.h;
+      return Number.isFinite(value) ? Math.max(1, value) : (horizontal ? 150 : 50);
     };
+    const cross = new Map();
+    for (const layer of layerNodes) {
+      let cursor = 0;
+      for (const id of layer) {
+        const nodeSize = getNodeCrossSize(id);
+        cross.set(id, cursor + nodeSize / 2);
+        cursor += nodeSize + nodeGap;
+      }
+      const shift = (cursor - nodeGap) / 2;
+      for (const id of layer) cross.set(id, cross.get(id) - shift);
+    }
+    const coordinatePass = (rankIndex, neighbors) => {
+      const layer = layerNodes[rankIndex];
+      if (!layer.length) return;
+      const wanted = new Array(layer.length);
+      const placed = new Array(layer.length);
+      let wantedSum = 0, placedSum = 0;
+      for (let i = 0; i < layer.length; i++) {
+        const id = layer[i];
+        const list = neighbors.get(id);
+        let total = 0, count = 0;
+        if (list) {
+          for (const neighbor of list) {
+            const coordinate = cross.get(neighbor);
+            if (coordinate !== undefined) { total += coordinate; count++; }
+          }
+        }
+        const preferred = count ? total / count : cross.get(id);
+        const nodeSize = getNodeCrossSize(id);
+        const placedCoordinate = i
+          ? Math.max(preferred, placed[i - 1] + getNodeCrossSize(layer[i - 1]) / 2 + nodeGap + nodeSize / 2)
+          : preferred;
+        wanted[i] = preferred;
+        placed[i] = placedCoordinate;
+        wantedSum += preferred;
+        placedSum += placedCoordinate;
+      }
+      const shift = (wantedSum - placedSum) / layer.length;
+      for (let i = 0; i < layer.length; i++) cross.set(layer[i], placed[i] + shift);
+    };
+    const coordinatePasses = Number.isFinite(o.coordinatePasses)
+      ? Math.max(0, Math.floor(o.coordinatePasses))
+      : (workNodeCount <= 1500 ? 8 : (workNodeCount <= 5000 ? 4 : 2));
+    for (let iteration = 0; iteration < coordinatePasses; iteration++) {
+      for (let r = 1; r <= maxRank; r++) coordinatePass(r, normalizedIn);
+      for (let r = maxRank - 1; r >= 0; r--) coordinatePass(r, normalizedOut);
+    }
 
-    const layerSpan = layerNodes.map((L) => {
-      const realNodes = L.filter((id) => size.has(id));
-      return realNodes.length ? Math.max(...realNodes.map((id) => getNodeMainSize(id))) : 40;
-    });
-
-    let cursor = 0;
+    // 6. Convert layer/cross coordinates to the requested board direction.
+    const layerSpan = new Array(layerNodes.length);
+    for (let r = 0; r < layerNodes.length; r++) {
+      let span = 0;
+      let hasRealNode = false;
+      for (const id of layerNodes[r]) {
+        if (!size.has(id)) continue;
+        span = Math.max(span, getNodeMainSize(id));
+        hasRealNode = true;
+      }
+      layerSpan[r] = hasRealNode ? span : 40;
+    }
+    let mainCursor = 0;
     const dummyPositions = new Map();
     let minCompCross = Infinity, maxCompCross = -Infinity;
+    for (let r = 0; r < layerNodes.length; r++) {
+      const layer = layerNodes[r];
+      const main = mainCursor + layerSpan[r] / 2;
+      for (const id of layer) {
+        const crossCoordinate = cross.get(id) + compCrossOffset;
+        const crossSize = getNodeCrossSize(id);
+        minCompCross = Math.min(minCompCross, crossCoordinate - crossSize / 2);
+        maxCompCross = Math.max(maxCompCross, crossCoordinate + crossSize / 2);
+        const point = horizontal ? { x: main, y: crossCoordinate } : { x: crossCoordinate, y: main };
+        if (size.has(id)) allRes.set(id, point);
+        else dummyPositions.set(id, point);
+      }
+      mainCursor += layerSpan[r] + rankGap;
+    }
+    for (const [key, dummyIds] of routeDummyIds) {
+      const points = [];
+      for (const dummyId of dummyIds) {
+        const point = dummyPositions.get(dummyId);
+        if (point) points.push(point);
+      }
+      if (points.length) allRoutes.set(key, points);
+    }
+    // When the dummy budget is exhausted, retain one inexpensive routing anchor so
+    // the canvas does not need to infer a complex route for every long edge.
+    for (const route of directRouteFallbacks) {
+      if (allRoutes.has(route.key)) continue;
+      const low = allRes.get(route.lowId);
+      const high = allRes.get(route.highId);
+      if (low && high) allRoutes.set(route.key, [{ x: (low.x + high.x) / 2, y: (low.y + high.y) / 2 }]);
+    }
+    if (maxCompCross > -Infinity && minCompCross < Infinity) {
+      compCrossOffset += maxCompCross - minCompCross + componentGap;
+    }
+  }
 
-    layerNodes.forEach((L, r) => {
-      const span = layerSpan[r];
-      for (const id of L) {
-        const main = cursor + span / 2;
-        const c = cross.get(id) + compCrossOffset;
-        minCompCross = Math.min(minCompCross, c - getNodeCrossSize(id) / 2);
-        maxCompCross = Math.max(maxCompCross, c + getNodeCrossSize(id) / 2);
-        const pt = horizontal ? { x: main, y: c } : { x: c, y: main };
-        if (size.has(id)) {
-          allRes.set(id, pt);
-        } else {
-          dummyPositions.set(id, pt);
+  if (Array.isArray(o.groups) && o.groups.length && algorithm !== 'grid' && algorithm !== 'pack') {
+    for (const group of o.groups) {
+      const members = [];
+      for (const nodeId of (Array.isArray(group.nodeIds) ? group.nodeIds : [])) {
+        const p = allRes.get(nodeId);
+        if (p) members.push(p);
+      }
+      if (members.length < 2) continue;
+      let cx = 0, cy = 0;
+      for (const p of members) { cx += p.x; cy += p.y; }
+      cx /= members.length; cy /= members.length;
+      const pull = 0.42;
+      for (const p of members) {
+        if (horizontal) p.y = p.y * (1 - pull) + cy * pull;
+        else p.x = p.x * (1 - pull) + cx * pull;
+      }
+    }
+  }
+
+  if (components.length > 3 && algorithm !== 'grid' && algorithm !== 'pack') {
+    const boxes = [];
+    for (let i = 0; i < components.length; i++) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const id of components[i]) {
+        const p = allRes.get(id); if (!p) continue;
+        const n = size.get(id);
+        const w = (n && Number.isFinite(n.w) ? n.w : 120);
+        const h = (n && Number.isFinite(n.h) ? n.h : 48);
+        minX = Math.min(minX, p.x - w / 2); maxX = Math.max(maxX, p.x + w / 2);
+        minY = Math.min(minY, p.y - h / 2); maxY = Math.max(maxY, p.y + h / 2);
+      }
+      if (Number.isFinite(minX)) boxes.push({ i, minX, minY, w: maxX - minX, h: maxY - minY });
+    }
+    if (boxes.length > 3) {
+      boxes.sort((a, b) => b.h - a.h || b.w - a.w);
+      const maxRowW = Math.max(boxes[0].w, boxes.reduce((s, b) => s + b.w, 0) / Math.ceil(Math.sqrt(boxes.length)));
+      let rowX = 0, rowY = 0, rowH = 0;
+      const shifts = new Map();
+      for (const box of boxes) {
+        if (rowX > 0 && rowX + box.w > maxRowW) { rowY += rowH + componentGap; rowX = 0; rowH = 0; }
+        shifts.set(box.i, { dx: rowX - box.minX, dy: rowY - box.minY });
+        rowX += box.w + componentGap;
+        rowH = Math.max(rowH, box.h);
+      }
+      for (let i = 0; i < components.length; i++) {
+        const sh = shifts.get(i); if (!sh || (!sh.dx && !sh.dy)) continue;
+        for (const id of components[i]) {
+          const p = allRes.get(id); if (p) { p.x += sh.dx; p.y += sh.dy; }
         }
       }
-      cursor += span + o.rankGap;
-    });
-
-    for (const [edgeKey, dIds] of edgeRoutes) {
-      const pts = dIds.map((did) => dummyPositions.get(did)).filter(Boolean);
-      if (pts.length) allRoutes.set(edgeKey, pts);
-    }
-
-    if (maxCompCross > -Infinity && minCompCross < Infinity) {
-      compCrossOffset += (maxCompCross - minCompCross) + o.componentGap;
-    }
-  }
-
-  // Reverse if needed (RL or BT)
-  if (reverse) {
-    const allXs = [...allRes.values()].map((p) => p.x);
-    const allYs = [...allRes.values()].map((p) => p.y);
-    if (allXs.length) {
-      const minX = Math.min(...allXs), maxX = Math.max(...allXs);
-      const minY = Math.min(...allYs), maxY = Math.max(...allYs);
-
-      for (const [id, p] of allRes) {
-        allRes.set(id, horizontal ? { x: maxX - (p.x - minX), y: p.y } : { x: p.x, y: maxY - (p.y - minY) });
+      const edgeComp = new Map();
+      for (let i = 0; i < componentEdges.length; i++) {
+        for (const rec of componentEdges[i]) edgeComp.set(rec.key, i);
       }
-      for (const [k, pts] of allRoutes) {
-        allRoutes.set(k, pts.map((p) => (horizontal ? { x: maxX - (p.x - minX), y: p.y } : { x: p.x, y: maxY - (p.y - minY) })));
+      for (const [key, pts] of allRoutes) {
+        const sh = shifts.get(edgeComp.get(key));
+        if (sh && (sh.dx || sh.dy)) allRoutes.set(key, pts.map((p) => ({ x: p.x + sh.dx, y: p.y + sh.dy })));
       }
     }
   }
 
-  allRes.routes = allRoutes;
+  mirrorIfNeeded();
+  return finish();
+};
+
+FB.layoutTree = (nodes, edges, dir, opts) => {
+  const o = Object.assign({ algorithm: 'layered', crossingPasses: 4, coordinatePasses: 3, groupStrength: 0.08 }, opts || {});
+  return FB.layout(nodes, edges, dir, o);
+};
+FB.layoutRadial = (nodes, edges, dir, opts) => {
+  const o = opts || {};
+  const size = new Map((nodes || []).map((n) => [n.id, n]));
+  const ids = [...size.keys()];
+  const allRes = new Map();
+  allRes.routes = new Map();
+  if (!ids.length) return allRes;
+  const centerId = o.centerId && size.has(o.centerId) ? o.centerId : ids[0];
+  const adj = new Map(ids.map((id) => [id, []]));
+  for (const e of (edges || [])) {
+    if (!size.has(e.source) || !size.has(e.target) || e.source === e.target) continue;
+    adj.get(e.source).push(e.target);
+    adj.get(e.target).push(e.source);
+  }
+  const dist = new Map([[centerId, 0]]);
+  const q = [centerId];
+  for (let head = 0; head < q.length; head++) {
+    const id = q[head];
+    for (const n of adj.get(id)) if (!dist.has(n)) { dist.set(n, dist.get(id) + 1); q.push(n); }
+  }
+  const rings = new Map();
+  for (const id of ids) {
+    const d = dist.has(id) ? dist.get(id) : 0;
+    if (!rings.has(d)) rings.set(d, []);
+    rings.get(d).push(id);
+  }
+  const gap = Number.isFinite(o.rankGap) ? o.rankGap : 110;
+  for (const [d, ring] of rings) {
+    const radius = d * gap;
+    if (!d) { allRes.set(ring[0], { x: 0, y: 0 }); continue; }
+    for (let i = 0; i < ring.length; i++) {
+      const a = (i / ring.length) * Math.PI * 2 - Math.PI / 2;
+      allRes.set(ring[i], { x: Math.cos(a) * radius, y: Math.sin(a) * radius });
+    }
+  }
   return allRes;
+};
+FB.layoutSwimlanes = (nodes, edges, dir, opts) => {
+  const o = opts || {};
+  const field = o.laneField || 'owner';
+  const size = new Map((nodes || []).map((n) => [n.id, n]));
+  const lanes = new Map();
+  for (const n of (nodes || [])) {
+    let key = '';
+    if (field === 'group' && Array.isArray(o.groups)) {
+      const g = o.groups.find((gr) => (gr.nodeIds || []).includes(n.id));
+      key = g ? g.name : '';
+    } else key = (n[field] || '') + '';
+    if (!lanes.has(key)) lanes.set(key, []);
+    lanes.get(key).push(n);
+  }
+  const horizontal = dir === 'LR' || dir === 'RL';
+  const allRes = new Map();
+  allRes.routes = new Map();
+  const laneGap = Number.isFinite(o.laneGap) ? o.laneGap : 180;
+  let offset = 0;
+  for (const [, members] of lanes) {
+    const ids = new Set(members.map((n) => n.id));
+    const subEdges = (edges || []).filter((e) => ids.has(e.source) && ids.has(e.target));
+    const lay = FB.layout(members, subEdges, dir, Object.assign({}, o, { algorithm: 'layered' }));
+    for (const [id, p] of lay) {
+      allRes.set(id, horizontal ? { x: p.x, y: p.y + offset } : { x: p.x + offset, y: p.y });
+    }
+    if (lay.routes) {
+      for (const [key, pts] of lay.routes) {
+        allRes.routes.set(key, pts.map((p) => (horizontal ? { x: p.x, y: p.y + offset } : { x: p.x + offset, y: p.y })));
+      }
+    }
+    offset += laneGap;
+  }
+  return allRes;
+};
+FB.layoutModuleOverview = (nodes, edges, dir, opts) => {
+  const o = Object.assign({}, opts || {}, { rankGap: 140, nodeGap: 56, algorithm: 'layered' });
+  return FB.layout(nodes, edges, dir, o);
+};
+FB.layoutCluster = (nodes, edges, dir, opts) => {
+  const o = opts || {};
+  const size = new Map((nodes || []).map((n) => [n.id, n]));
+  const ids = [...size.keys()];
+  const allRes = new Map();
+  allRes.routes = new Map();
+  if (!ids.length) return allRes;
+  const seed = FB.layout(nodes, edges, dir, Object.assign({}, o, { algorithm: 'layered', crossingPasses: 2, coordinatePasses: 2 }));
+  for (const [id, p] of seed) allRes.set(id, { x: p.x, y: p.y });
+  const adj = new Map(ids.map((id) => [id, []]));
+  for (const e of (edges || [])) {
+    if (!size.has(e.source) || !size.has(e.target) || e.source === e.target) continue;
+    adj.get(e.source).push(e.target);
+    adj.get(e.target).push(e.source);
+  }
+  const passes = Math.min(40, Number.isFinite(o.forcePasses) ? o.forcePasses : (ids.length > 3000 ? 8 : 18));
+  for (let iter = 0; iter < passes; iter++) {
+    const next = new Map();
+    for (const id of ids) {
+      const p = allRes.get(id);
+      let fx = 0, fy = 0;
+      for (const nb of adj.get(id)) {
+        const q = allRes.get(nb);
+        fx += (q.x - p.x) * 0.04; fy += (q.y - p.y) * 0.04;
+      }
+      next.set(id, { x: p.x + fx, y: p.y + fy });
+    }
+    for (const [id, p] of next) allRes.set(id, p);
+  }
+  if (seed.routes) allRes.routes = seed.routes;
+  return allRes;
+};
+FB.layoutSmart = (nodes, edges, dir, opts) => {
+  const o = opts || {};
+  const n = (nodes || []).length;
+  const e = (edges || []).length;
+  if (!n) return FB.layout(nodes, edges, dir, o);
+  const ratio = e / Math.max(1, n);
+  if (e === 0 || ratio < 0.15) return FB.layout(nodes, edges, dir, Object.assign({}, o, { algorithm: 'pack' }));
+  if (o.laneField) return FB.layoutSwimlanes(nodes, edges, dir, o);
+  if (o.centerId) return FB.layoutRadial(nodes, edges, dir, o);
+  if (ratio < 1.05 && n > 8) return FB.layoutTree(nodes, edges, dir, o);
+  return FB.layout(nodes, edges, dir, Object.assign({}, o, { algorithm: 'layered' }));
+};
+FB.runLayout = (algorithm, nodes, edges, dir, opts) => {
+  const key = String(algorithm || 'smart').toLowerCase();
+  if (key === 'tree' || key === 'compact-tree') return FB.layoutTree(nodes, edges, dir, opts);
+  if (key === 'radial') return FB.layoutRadial(nodes, edges, dir, opts);
+  if (key === 'swimlanes' || key === 'lanes') return FB.layoutSwimlanes(nodes, edges, dir, opts);
+  if (key === 'modules' || key === 'module-overview') return FB.layoutModuleOverview(nodes, edges, dir, opts);
+  if (key === 'cluster' || key === 'network') return FB.layoutCluster(nodes, edges, dir, opts);
+  if (key === 'grid' || key === 'pack') return FB.layout(nodes, edges, dir, Object.assign({}, opts, { algorithm: key }));
+  if (key === 'smart' || key === 'auto') return FB.layoutSmart(nodes, edges, dir, opts);
+  return FB.layout(nodes, edges, dir, Object.assign({}, opts, { algorithm: 'layered' }));
+};
+/* LAYOUT-ENGINE:END */
+
+FB.LayoutJob = {
+  worker: null, seq: 0, pending: new Map(),
+  ensure() {
+    if (this.worker) return this.worker;
+    const names = ['layout', 'layoutTree', 'layoutRadial', 'layoutSwimlanes', 'layoutModuleOverview', 'layoutCluster', 'layoutSmart', 'runLayout'];
+    const body = names.map((n) => `FB.${n} = ${FB[n].toString()};`).join('\n');
+    const src = `'use strict';\nconst FB = {};\n${body}\nself.onmessage = (ev) => {\n  const msg = ev.data || {};\n  try {\n    const res = FB.runLayout(msg.algorithm || 'layered', msg.nodes, msg.edges, msg.dir, msg.opts || {});\n    const positions = [];\n    res.forEach((p, id) => positions.push([id, p]));\n    const routes = res.routes ? Array.from(res.routes.entries()) : [];\n    self.postMessage({ id: msg.id, rev: msg.rev, ok: true, positions, routes });\n  } catch (err) {\n    self.postMessage({ id: msg.id, rev: msg.rev, ok: false, error: String(err && err.message || err) });\n  }\n};`;
+    this.worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    this.worker.onmessage = (ev) => {
+      const msg = ev.data || {};
+      const p = this.pending.get(msg.id);
+      if (!p) return;
+      this.pending.delete(msg.id);
+      if (msg.rev !== p.rev) { p.resolve({ stale: true }); return; }
+      p.resolve(msg);
+    };
+    this.worker.onerror = (err) => {
+      for (const p of this.pending.values()) p.resolve({ ok: false, error: String(err && err.message || err) });
+      this.pending.clear();
+    };
+    return this.worker;
+  },
+  run(payload) {
+    this.ensure();
+    const id = ++this.seq;
+    return new Promise((resolve) => {
+      this.pending.set(id, { rev: payload.rev, resolve });
+      this.worker.postMessage(Object.assign({ id }, payload));
+    });
+  },
+  cancelAll() {
+    for (const p of this.pending.values()) p.resolve({ stale: true, cancelled: true });
+    this.pending.clear();
+  }
 };
 
 /* ============================================================================
@@ -3032,8 +3894,15 @@ const DB = {
     if (this._db || !this._ok) return this._db;
     this._db = await new Promise((resolve) => {
       try {
-        const req = indexedDB.open('flowblocks', 1);
-        req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' }); };
+        const req = indexedDB.open('flowblocks', 2);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('projectVersions')) {
+            const vs = db.createObjectStore('projectVersions', { keyPath: 'key' });
+            vs.createIndex('projectId', 'projectId', { unique: false });
+          }
+        };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => { FB.log('WARN', 'idb_open_failed', { err: String(req.error) }); resolve(null); };
       } catch (err) { FB.log('WARN', 'idb_unavailable', { err: String(err) }); resolve(null); }
@@ -3041,20 +3910,85 @@ const DB = {
     if (!this._db) { this._ok = false; Toast.show('Local storage is unavailable. Work will be kept only until this tab closes — export JSON to keep it.', 'warn'); }
     return this._db;
   },
-  async tx(mode, fn) {
+  _memVersions: new Map(),
+  async tx(mode, fn, stores) {
     const db = await this.open();
+    const names = stores || ['projects'];
     if (!db) return fn(null);
     return new Promise((resolve, reject) => {
-      const t = db.transaction('projects', mode); const store = t.objectStore('projects');
-      let result; Promise.resolve(fn(store)).then((r) => { result = r; });
+      const t = db.transaction(names, mode);
+      const bag = {};
+      for (const name of names) bag[name] = t.objectStore(name);
+      let result; Promise.resolve(fn(bag.projects, bag)).then((r) => { result = r; });
       t.oncomplete = () => resolve(result); t.onerror = () => reject(t.error); t.onabort = () => reject(t.error);
     });
   },
   req(r) { return new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  versionMeta(v) { return { id: v.id, parentVersionId: v.parentVersionId, branch: v.branch, timestamp: v.timestamp, name: v.name, description: v.description, auto: !!v.auto }; },
+  slimRecord(rec) {
+    const versions = rec.versions || [];
+    const out = Object.assign({}, rec);
+    out.versions = undefined;
+    out._skipVersionBlobs = undefined;
+    out.versionMeta = versions.length ? versions.map((v) => this.versionMeta(v)) : (rec.versionMeta || []);
+    return out;
+  },
   async all() { return this.tx('readonly', (s) => s ? this.req(s.getAll()) : [...this._mem.values()]); },
-  async get(id) { return this.tx('readonly', (s) => s ? this.req(s.get(id)) : this._mem.get(id)); },
-  async put(rec) { return this.tx('readwrite', (s) => { if (s) s.put(rec); else this._mem.set(rec.id, FB.clone(rec)); }); },
-  async del(id) { return this.tx('readwrite', (s) => { if (s) s.delete(id); else this._mem.delete(id); }); }
+  async get(id) {
+    const rec = await this.tx('readonly', (s) => s ? this.req(s.get(id)) : this._mem.get(id));
+    if (!rec) return rec;
+    if (Array.isArray(rec.versions) && rec.versions.length && rec.versions[0] && rec.versions[0].snapshot) return rec;
+    rec.versions = await this.getVersions(id);
+    if (!rec.versions.length && Array.isArray(rec.versionMeta)) rec.versions = rec.versionMeta.map((v) => Object.assign({}, v, { snapshot: rec.graph }));
+    return rec;
+  },
+  async getVersions(projectId) {
+    const db = await this.open();
+    if (!db) {
+      const list = [];
+      for (const [key, v] of this._memVersions) if (key.startsWith(projectId + ':')) list.push(v);
+      return list.sort((a, b) => a.timestamp - b.timestamp);
+    }
+    return this.tx('readonly', (_s, bag) => {
+      const idx = bag.projectVersions.index('projectId');
+      return this.req(idx.getAll(projectId));
+    }, ['projectVersions']).then((rows) => (rows || []).map((r) => r.version).sort((a, b) => a.timestamp - b.timestamp));
+  },
+  async putVersion(projectId, version) {
+    const key = projectId + ':' + version.id;
+    const row = { key, projectId, version };
+    const db = await this.open();
+    if (!db) { this._memVersions.set(key, version); return; }
+    return this.tx('readwrite', (_s, bag) => { bag.projectVersions.put(row); }, ['projectVersions']);
+  },
+  async put(rec) {
+    const versions = rec.versions || [];
+    const skipBlobs = !!rec._skipVersionBlobs;
+    const slim = this.slimRecord(rec);
+    const db = await this.open();
+    if (!db) {
+      this._mem.set(rec.id, FB.clone(Object.assign({}, slim, { versions })));
+      if (!skipBlobs) for (const v of versions) this._memVersions.set(rec.id + ':' + v.id, v);
+      return;
+    }
+    await this.tx('readwrite', (s) => { s.put(slim); });
+    if (!skipBlobs && versions.length) {
+      for (const v of versions) await this.putVersion(rec.id, v);
+    }
+  },
+  async del(id) {
+    const db = await this.open();
+    if (!db) {
+      this._mem.delete(id);
+      for (const key of [...this._memVersions.keys()]) if (key.startsWith(id + ':')) this._memVersions.delete(key);
+      return;
+    }
+    const rows = await this.getVersions(id);
+    await this.tx('readwrite', (s, bag) => {
+      s.delete(id);
+      for (const v of rows) bag.projectVersions.delete(id + ':' + v.id);
+    }, ['projects', 'projectVersions']);
+  }
 };
 
 /* ---------- Chat history (per-project, localStorage) ---------- */
@@ -3580,28 +4514,67 @@ const Gemini = new GeminiAdapter();
 const Store = {
   graph: null, versions: [], headVersionId: null, viewports: {}, memoryVersions: [],
   undo: [], redo: [], txBase: null, listeners: new Set(), dirty: false,
+  idx: null, rev: 0, histBytes: 0, commitsSinceCheckpoint: 0, _versionsDirty: false,
+  reindex() { this.idx = this.graph ? FB.buildIndex(this.graph) : null; },
   load(rec) {
     this.graph = rec.graph; this.versions = rec.versions || []; this.headVersionId = rec.headVersionId || null; this.viewports = rec.viewports || {};
     this.memoryVersions = rec.memoryVersions || [];
-    this.undo = []; this.redo = []; this.txBase = null;
+    this.undo = []; this.redo = []; this.txBase = null; this.histBytes = 0; this.commitsSinceCheckpoint = 0; this.rev++;
+    this.reindex();
+    if (this.versions.some((v) => v && v.snapshot)) this._versionsDirty = true;
     if (typeof Canvas !== 'undefined' && Canvas.edgeRoutes) Canvas.edgeRoutes.clear();
-    this.emit({ kind: 'load' });
+    if (typeof Canvas !== 'undefined' && Canvas.edgeCache) Canvas.edgeCache.clear();
+    this.emit({ kind: 'load', changes: ['structure', 'connections', 'hierarchy', 'positions', 'labels'] });
   },
-  record() { return { id: this.graph.project.id, name: this.graph.project.name, updatedAt: this.graph.project.updatedAt, graph: this.graph, versions: this.versions, headVersionId: this.headVersionId, viewports: this.viewports, memoryVersions: this.memoryVersions }; },
+  record() { return { id: this.graph.project.id, name: this.graph.project.name, updatedAt: this.graph.project.updatedAt, graph: this.graph, versions: this.versions, headVersionId: this.headVersionId, viewports: this.viewports, memoryVersions: this.memoryVersions, _skipVersionBlobs: !this._versionsDirty }; },
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); },
   emit(evt) { for (const fn of this.listeners) { try { fn(evt); } catch (err) { FB.log('ERROR', 'listener_failed', { err: String(err && err.stack || err) }); } } },
+  pushHistory(entry, clearRedo) {
+    this.undo.push(entry);
+    this.histBytes += FB.histBytes(entry);
+    this.commitsSinceCheckpoint++;
+    while ((this.undo.length > 150 || this.histBytes > FB.HISTORY_BUDGET) && this.undo.length > 4) {
+      const drop = this.undo.shift();
+      this.histBytes = Math.max(0, this.histBytes - FB.histBytes(drop));
+    }
+    if (clearRedo !== false) this.redo = [];
+  },
+  applyEntry(entry, invert) {
+    if (entry.kind === 'snap') {
+      this.graph = FB.clone(entry.snap);
+    } else {
+      FB.applyDeltaOps(this.graph, entry.ops, invert);
+    }
+    this.graph.project.updatedAt = Date.now();
+    this.rev++;
+    this.reindex();
+  },
+  historyEntry(label, before, after, change) {
+    const structural = change.kinds.includes('structure') || change.kinds.includes('hierarchy');
+    const large = change.ops.length > 1800 || FB.histBytes({ kind: 'ops', ops: change.ops }) > 350000;
+    if (structural && large || this.commitsSinceCheckpoint >= FB.CHECKPOINT_EVERY && large) {
+      this.commitsSinceCheckpoint = 0;
+      return { label, kind: 'snap', snap: before };
+    }
+    if (!change.ops.length) return null;
+    return { label, kind: 'ops', ops: change.ops, kinds: change.kinds };
+  },
   /** Mutate the graph with an undoable entry. fn receives the live graph. */
   commit(label, fn, meta) {
-    const before = JSON.stringify(this.graph);
-    const draft = JSON.parse(before);
+    const before = FB.clone(this.graph);
+    const draft = FB.clone(this.graph);
+    let mutated = false;
+    const tracked = FB.trackMutation(draft, () => { mutated = true; });
     let result;
-    try { result = fn(draft); } catch (err) { FB.log('ERROR', 'mutation_failed', { label, err: String(err && err.stack || err) }); Toast.show(`${label} failed. Your system is unchanged.`, 'error'); return undefined; }
-    const after = JSON.stringify(draft);
-    if (after === before) return result;
-    this.undo.push({ label, snap: before }); if (this.undo.length > 150) this.undo.shift();
-    this.redo = [];
+    try { result = fn(tracked.draft); } catch (err) { FB.log('ERROR', 'mutation_failed', { label, err: String(err && err.stack || err) }); Toast.show(`${label} failed. Your system is unchanged.`, 'error'); return undefined; }
+    if (!mutated) return result;
+    const change = FB.changeRecord(before, draft);
+    if (!change.ops.length) return result;
+    const entry = this.historyEntry(label, before, draft, change);
+    if (entry) this.pushHistory(entry);
     this.graph = draft; this.graph.project.updatedAt = Date.now();
-    this.emit(Object.assign({ kind: 'change', label }, meta || {}));
+    this.rev++; this.reindex();
+    this.emit(Object.assign({ kind: 'change', label, changes: change.kinds, ops: change.ops }, meta || {}));
     this.persist();
     return result;
   },
@@ -3611,31 +4584,63 @@ const Store = {
     if (!this.graph) return;
     fn(this.graph.metadata);
     this.graph.project.updatedAt = Date.now();
-    this.emit({ kind: 'change', label: 'Preferences' });
+    this.emit({ kind: 'change', label: 'Preferences', changes: ['metadata'] });
     this.persist();
   },
   /** Begin a continuous interaction (drag, tween) — graph is mutated in place, one undo entry on end. */
-  begin() { if (!this.txBase) this.txBase = JSON.stringify(this.graph); },
+  begin() {
+    if (this.txBase) return;
+    this.txBase = this.graph.nodes.map((n) => ({ id: n.id, x: n.x, y: n.y, w: n.w, h: n.h }));
+  },
   end(label, meta) {
     if (!this.txBase) return;
     const before = this.txBase; this.txBase = null;
-    if (JSON.stringify(this.graph) === before) return;
-    this.undo.push({ label, snap: before }); if (this.undo.length > 150) this.undo.shift();
-    this.redo = []; this.graph.project.updatedAt = Date.now();
-    this.emit(Object.assign({ kind: 'change', label }, meta || {}));
+    const ops = [];
+    const prev = new Map(before.map((p) => [p.id, p]));
+    for (const n of this.graph.nodes) {
+      const o = prev.get(n.id); if (!o) continue;
+      if ((o.x || 0) !== (n.x || 0) || (o.y || 0) !== (n.y || 0) || (o.w || 0) !== (n.w || 0) || (o.h || 0) !== (n.h || 0)) {
+        ops.push({ t: 'npos', id: n.id, x0: o.x, y0: o.y, w0: o.w, h0: o.h, x1: n.x, y1: n.y, w1: n.w, h1: n.h });
+      }
+    }
+    if (!ops.length) return;
+    this.pushHistory({ label, kind: 'ops', ops, kinds: ['positions'] });
+    this.graph.project.updatedAt = Date.now();
+    this.rev++;
+    this.emit(Object.assign({ kind: 'change', label, changes: ['positions'] }, meta || {}));
     this.persist();
   },
-  cancelTx() { if (this.txBase) { this.graph = JSON.parse(this.txBase); this.txBase = null; this.emit({ kind: 'change', label: 'Cancel' }); } },
+  cancelTx() {
+    if (!this.txBase) return;
+    const prev = new Map(this.txBase.map((p) => [p.id, p]));
+    for (const n of this.graph.nodes) {
+      const o = prev.get(n.id); if (!o) continue;
+      n.x = o.x; n.y = o.y; n.w = o.w; n.h = o.h;
+    }
+    this.txBase = null;
+    this.emit({ kind: 'change', label: 'Cancel', changes: ['positions'] });
+  },
   doUndo() {
     const e = this.undo.pop(); if (!e) return;
-    this.redo.push({ label: e.label, snap: JSON.stringify(this.graph) });
-    this.graph = JSON.parse(e.snap); this.emit({ kind: 'change', label: `Undo ${e.label}`, history: true }); this.persist();
+    const redoEntry = e.kind === 'snap'
+      ? { label: e.label, kind: 'snap', snap: FB.clone(this.graph) }
+      : { label: e.label, kind: 'ops', ops: e.ops, kinds: e.kinds };
+    this.histBytes = Math.max(0, this.histBytes - FB.histBytes(e));
+    this.applyEntry(e, true);
+    this.redo.push(redoEntry);
+    this.emit({ kind: 'change', label: `Undo ${e.label}`, history: true, changes: e.kinds || ['structure', 'positions'] });
+    this.persist();
     Toast.show(`Undid ${e.label.toLowerCase()}`);
   },
   doRedo() {
     const e = this.redo.pop(); if (!e) return;
-    this.undo.push({ label: e.label, snap: JSON.stringify(this.graph) });
-    this.graph = JSON.parse(e.snap); this.emit({ kind: 'change', label: `Redo ${e.label}`, history: true }); this.persist();
+    const undoEntry = e.kind === 'snap'
+      ? { label: e.label, kind: 'snap', snap: FB.clone(this.graph) }
+      : { label: e.label, kind: 'ops', ops: e.ops, kinds: e.kinds };
+    this.applyEntry(e, false);
+    this.pushHistory(undoEntry, false);
+    this.emit({ kind: 'change', label: `Redo ${e.label}`, history: true, changes: e.kinds || ['structure', 'positions'] });
+    this.persist();
     Toast.show(`Redid ${e.label.toLowerCase()}`);
   },
   saveVersion(name, description, auto) {
@@ -3643,12 +4648,13 @@ const Store = {
     const v = { id: FB.uid('v'), parentVersionId: this.headVersionId, branch: 'main', timestamp: Date.now(), name: name || this.nextVersionName(), description: description || '', auto: !!auto, snapshot: snap };
     this.versions.push(v);
     if (!auto) this.headVersionId = v.id;
-    // keep auto snapshots bounded
     const autos = this.versions.filter((x) => x.auto);
     if (autos.length > 25) { const drop = new Set(autos.slice(0, autos.length - 25).map((x) => x.id)); this.versions = this.versions.filter((x) => !drop.has(x.id)); }
-    this.emit({ kind: 'versions' }); this.persist();
-    // Memory snapshot is separate from GraphIR and taken asynchronously — the version itself
-    // (and everything that depends on it) never waits on the memory DB.
+    this._versionsDirty = true;
+    this.emit({ kind: 'versions' });
+    DB.putVersion(this.graph.project.id, v).catch((err) => FB.log('WARN', 'version_put_failed', { err: String(err) }));
+    this.persist();
+    this._versionsDirty = false;
     if (typeof Memory !== 'undefined') {
       Memory.snapshotForProject(snap).then((items) => {
         this.memoryVersions.push({ versionId: v.id, items, timestamp: v.timestamp });
@@ -3724,13 +4730,16 @@ let _miniColors = null;
 
 const Canvas = {
   els: new Map(), edgeEls: new Map(), labelEls: new Map(), frameEls: new Map(), portEls: new Map(),
-  sizeCache: new Map(), edgeRoutes: new Map(), D: null, vm: null, pos: new Map(), gesture: null, spaceDown: false,
+  sizeCache: new Map(), edgeRoutes: new Map(), edgeCache: new Map(), D: null, vm: null, pos: new Map(), gesture: null, spaceDown: false,
   pendingDraw: new Set(), staggerNext: false, readonly: false,
+  spatial: new FB.GridIndex(256), mounted: new Set(), lod: 'detail',
+  layoutRev: 0, _miniLayer: null, _miniLayerKey: '',
 
   init() {
     this.stage = $('#stage');
     this.world = $('#world');
     this.grid = $('#grid');
+    this.bulk = $('#bulk');
     this.svg = $('#edges');
     this.framesLayer = $('#frames');
     this.nodesLayer = $('#nodes');
@@ -3817,6 +4826,74 @@ const Canvas = {
   absRect(id) { return this.pos.get(id); },
   toWorld(cx, cy) { const r = this.stageRect(); return { x: (cx - r.left - UI.vp.x) / UI.vp.k, y: (cy - r.top - UI.vp.y) / UI.vp.k }; },
   toScreen(x, y) { return { x: x * UI.vp.k + UI.vp.x, y: y * UI.vp.k + UI.vp.y }; },
+  worldViewport(margin) {
+    const sr = this.stageRect();
+    const k = UI.vp.k || 1;
+    const m = margin == null ? Math.max(180, 420 / k) : margin;
+    return {
+      x1: -UI.vp.x / k - m,
+      y1: -UI.vp.y / k - m,
+      x2: (-UI.vp.x + sr.width) / k + m,
+      y2: (-UI.vp.y + sr.height) / k + m
+    };
+  },
+  lodLevel(k) {
+    const z = k == null ? UI.vp.k : k;
+    if (z < 0.22) return 'overview';
+    if (z < 0.32) return 'capsule';
+    if (z < 0.55) return 'simple';
+    return 'detail';
+  },
+  rectsIntersect(ax, ay, aw, ah, x1, y1, x2, y2) {
+    return ax + aw / 2 >= x1 && ax - aw / 2 <= x2 && ay + ah / 2 >= y1 && ay - ah / 2 <= y2;
+  },
+  rebuildSpatial() {
+    this.spatial.clear();
+    for (const [id, p] of this.pos) this.spatial.insert(id, p.x, p.y, p.w, p.h);
+  },
+  invalidateEdgesFor(ids) {
+    if (!ids || !ids.length) return;
+    const idx = this.D && this.D.g ? FB.index(this.D.g) : null;
+    const kill = new Set(ids);
+    if (idx) {
+      for (const id of ids) {
+        for (const e of (idx.outgoing.get(id) || [])) kill.add(e.id);
+        for (const e of (idx.incoming.get(id) || [])) kill.add(e.id);
+      }
+    }
+    for (const id of kill) {
+      this.edgeCache.delete(id);
+      if (this.edgeRoutes) { this.edgeRoutes.delete(id); }
+    }
+  },
+  mountSet() {
+    const vp = this.worldViewport();
+    const lod = this.lodLevel();
+    this.lod = lod;
+    const hits = this.spatial.query(vp.x1, vp.y1, vp.x2, vp.y2);
+    const want = new Set();
+    if (lod === 'overview') {
+      for (const id of UI.sel.nodes) if (this.pos.has(id)) want.add(id);
+      return want;
+    }
+    for (const id of hits) want.add(id);
+    for (const id of UI.sel.nodes) if (this.pos.has(id)) want.add(id);
+    if (want.size > 420) {
+      const keep = [...want].sort((a, b) => {
+        const pa = this.pos.get(a), pb = this.pos.get(b);
+        const ca = Math.abs(pa.x - (vp.x1 + vp.x2) / 2) + Math.abs(pa.y - (vp.y1 + vp.y2) / 2);
+        const cb = Math.abs(pb.x - (vp.x1 + vp.x2) / 2) + Math.abs(pb.y - (vp.y1 + vp.y2) / 2);
+        return ca - cb;
+      }).slice(0, 420);
+      return new Set(keep);
+    }
+    return want;
+  },
+  edgeIntersectsView(a, b, vp) {
+    const minX = Math.min(a.x, b.x) - 40, maxX = Math.max(a.x, b.x) + 40;
+    const minY = Math.min(a.y, b.y) - 40, maxY = Math.max(a.y, b.y) + 40;
+    return maxX >= vp.x1 && minX <= vp.x2 && maxY >= vp.y1 && minY <= vp.y2;
+  },
 
   /* ---------- display model ---------- */
   display() {
@@ -3890,7 +4967,9 @@ const Canvas = {
   },
 
   /* ---------- render ---------- */
-  render() {
+  render(opts) {
+    const o = opts || {};
+    if (o.only === 'selection') { this.applySelectionChrome(); this.drawBulk(); this.positionCtxBar(); return; }
     const D = this.display();
     this.D = D; this.readonly = D.readonly;
     const g = D.g; if (!g) return;
@@ -3898,11 +4977,11 @@ const Canvas = {
     const vm = FB.visibleModel(g, UI.ctx); this.vm = vm;
     delete g.__idx;
     this.stage.classList.toggle('readonly', D.readonly);
-    // counts
     const annCount = new Map();
-    for (const nt of g.notes) if (nt.targetId) { const c = annCount.get(nt.targetId) || { note: 0, decision: 0, assumption: 0, risk: 0 }; c[nt.kind]++; annCount.set(nt.targetId, c); }
-    const kidCount = new Map(g.modules.map((m) => [m.nodeId, g.nodes.filter((n) => n.parent === m.id).length]));
-    // edges whose other endpoint isn't reachable from the current context at all (a different, unrelated module)
+    const notes = idx.notesByTarget ? [...idx.notesByTarget.values()].flat() : g.notes;
+    for (const nt of notes) if (nt.targetId) { const c = annCount.get(nt.targetId) || { note: 0, decision: 0, assumption: 0, risk: 0 }; c[nt.kind]++; annCount.set(nt.targetId, c); }
+    const kidCount = new Map();
+    for (const m of g.modules) kidCount.set(m.nodeId, (idx.children.get(m.id) || []).length);
     const externalByNode = new Map();
     for (const e of g.edges) {
       const rs = vm.rep.get(e.source), rt = vm.rep.get(e.target);
@@ -3910,27 +4989,71 @@ const Canvas = {
       else if (rt && !rs) { if (!externalByNode.has(rt)) externalByNode.set(rt, []); externalByNode.get(rt).push({ edgeId: e.id, otherId: e.source }); }
     }
     this.externalByNode = externalByNode;
-    // positions
     this.pos.clear();
     for (const id of vm.visible) {
       const n = idx.nodes.get(id); const isMod = idx.moduleByNode.has(id);
       const s = this.nodeSize(n, isMod, kidCount.get(id) || 0);
-      const o = this.offsetOf(g, idx, n.parent);
-      this.pos.set(id, { x: (n.x || 0) + o.x, y: (n.y || 0) + o.y, w: s.w, h: s.h, hasMeta: s.hasMeta });
+      const off = this.offsetOf(g, idx, n.parent);
+      this.pos.set(id, { x: (n.x || 0) + off.x, y: (n.y || 0) + off.y, w: s.w, h: s.h, hasMeta: s.hasMeta });
+    }
+    this.rebuildSpatial();
+    this._annCount = annCount;
+    this._kidCount = kidCount;
+    if (o.only === 'positions') {
+      this.syncMountedNodes(g, idx, vm, D.status, annCount, kidCount, externalByNode);
+      this.renderFrames(g, idx, vm);
+      this.renderEdges(g, idx, vm, D.status, { cheap: !!o.cheap });
+      this.drawBulk();
+      this.renderChrome();
+      if (typeof View3D !== 'undefined' && View3D.on) View3D.onRender();
+      return;
     }
     this.renderNodes(g, idx, vm, D.status, annCount, kidCount, externalByNode);
     this.renderFrames(g, idx, vm);
     this.renderEdges(g, idx, vm, D.status);
     this.renderPorts(g, idx, vm);
+    this.drawBulk();
     this.renderChrome();
     if (typeof View3D !== 'undefined' && View3D.on) View3D.onRender();
   },
+  applySelectionChrome() {
+    for (const [id, el] of this.els) {
+      el.classList.toggle('sel', UI.sel.nodes.has(id));
+      el.classList.toggle('dim', UI.highlight.size > 0 && !UI.highlight.has(id));
+      el.setAttribute('aria-pressed', UI.sel.nodes.has(id) ? 'true' : 'false');
+    }
+    for (const [id, el] of this.edgeEls) {
+      const eid = el.dataset.edge;
+      el.classList.toggle('sel', UI.sel.edges.has(eid));
+    }
+    for (const [k, el] of this.frameEls) {
+      const id = k.slice(2);
+      el.classList.toggle('sel', UI.sel.group === id);
+    }
+    this.renderKnobs(this.D && this.D.g ? FB.index(this.D.g) : null);
+  },
 
-  renderNodes(g, idx, vm, status, annCount, kidCount, externalByNode) {
+  syncMountedNodes(g, idx, vm, status, annCount, kidCount, externalByNode) {
+    const want = this.mountSet();
+    for (const id of [...this.els.keys()]) {
+      if (want.has(id)) continue;
+      const el = this.els.get(id);
+      this.els.delete(id);
+      if (el) el.remove();
+    }
+    if (want.size) this.renderNodes(g, idx, vm, status, annCount, kidCount, externalByNode, want);
+    this.mounted = want;
+  },
+
+  renderNodes(g, idx, vm, status, annCount, kidCount, externalByNode, onlyIds) {
     const seen = new Set();
     const stagger = this.staggerNext; this.staggerNext = false;
-    const order = stagger ? [...vm.visible].sort((a, b) => this.pos.get(a).x - this.pos.get(b).x) : null;
-    for (const id of vm.visible) {
+    const mount = onlyIds || this.mountSet();
+    this.mounted = mount;
+    const order = stagger ? [...mount].sort((a, b) => (this.pos.get(a)?.x || 0) - (this.pos.get(b)?.x || 0)) : null;
+    for (const id of mount) {
+      if (!this.pos.has(id)) continue;
+      if (!vm.visible.has(id) && !UI.sel.nodes.has(id)) continue;
       seen.add(id);
       const n = idx.nodes.get(id); const p = this.pos.get(id); const mod = idx.moduleByNode.get(id);
       const st = status.get(id) || '';
@@ -4045,8 +5168,8 @@ const Canvas = {
       if (head.dataset.sig !== sig) {
         head.dataset.sig = sig;
         head.innerHTML = f.kind === 'module'
-          ? `${icon('cube', 'sm')}<span>${esc(f.name)}</span><button data-act="collapse" aria-label="Collapse module" title="Collapse">${icon('collapse', 'sm')}</button><button data-act="enter" aria-label="Open module" title="Open">${icon('chevR', 'sm')}</button>`
-          : `${icon('group', 'sm')}<span>${esc(f.name)}</span>`;
+          ? `${icon('cube', 'sm')}<span>${esc(f.name)}</span><button data-act="collapse" aria-label="Collapse module" title="Collapse">${icon('collapse', 'sm')}</button><button data-act="focus" aria-label="Focus module" title="Focus">${icon('fit', 'sm')}</button><button data-act="enter" aria-label="Open module" title="Open">${icon('chevR', 'sm')}</button>`
+          : `${icon('group', 'sm')}<span>${esc(f.name)}</span><button data-act="to-module" aria-label="Convert to module" title="Convert to module">${icon('cube', 'sm')}</button>`;
       }
       Object.assign(el.style, { transform: `translate3d(${f.rect.x}px, ${f.rect.y}px, 0)`, width: f.rect.w + 'px', height: f.rect.h + 'px' });
       el.classList.toggle('sel', UI.sel.group === f.id);
@@ -4294,7 +5417,11 @@ const Canvas = {
       return { ...this.buildOrthogonalPath(pts, 8), sx, sy, tx, ty };
     }
 
-    const allNodes = (this.pos && [...this.pos.values()]) || [];
+    const corridor = this.spatial && this.spatial.items.size
+      ? [...this.spatial.query(Math.min(a.x, b.x) - 80, Math.min(a.y, b.y) - 80, Math.max(a.x, b.x) + 80, Math.max(a.y, b.y) + 80)]
+          .map((id) => this.pos.get(id)).filter(Boolean)
+      : ((this.pos && [...this.pos.values()]) || []);
+    const allNodes = corridor;
 
     // 3. Directional Adaptive Orthogonal Routing
     if (dir === 'LR') {
@@ -4562,7 +5689,24 @@ const Canvas = {
     return this.edgeGeomCurved(a, b, lane, edge, dir, waypoints);
   },
 
-  edgeGeom(a, b, lane = 0, edge = null, de = null) {
+  edgeGeom(a, b, lane = 0, edge = null, de = null, cheap) {
+    if (cheap) return this.edgeGeomCurved(a, b, lane, edge, (this.D && this.D.g && this.D.g.board && this.D.g.board.direction) || 'LR');
+    const cacheKey = edge ? (edge.id || (de && de.edgeId)) : '';
+    if (cacheKey && this.edgeCache) {
+      const sig = [a.x, a.y, a.w, a.h, b.x, b.y, b.w, b.h, lane, edge && edge.arrowStyle, edge && edge.stroke, this.D && this.D.g && this.D.g.board && this.D.g.board.direction, this.D && this.D.g && this.D.g.board && this.D.g.board.arrowStyle].join('|');
+      const hit = this.edgeCache.get(cacheKey);
+      if (hit && hit.sig === sig) return hit.geo;
+      const geo = this._edgeGeomUncached(a, b, lane, edge, de);
+      this.edgeCache.set(cacheKey, { sig, geo });
+      if (this.edgeCache.size > 14000) {
+        let n = 0;
+        for (const k of this.edgeCache.keys()) { this.edgeCache.delete(k); if (++n > 4000) break; }
+      }
+      return geo;
+    }
+    return this._edgeGeomUncached(a, b, lane, edge, de);
+  },
+  _edgeGeomUncached(a, b, lane, edge, de) {
     const dir = (this.D && this.D.g && this.D.g.board && this.D.g.board.direction) || 'LR';
     const boardStyle = (this.D && this.D.g && this.D.g.board && this.D.g.board.arrowStyle) || Settings.get('arrowStyle') || 'curved';
     const style = (edge && edge.arrowStyle && edge.arrowStyle !== 'auto') ? edge.arrowStyle : boardStyle;
@@ -4590,20 +5734,33 @@ const Canvas = {
     return this.edgeGeomCurved(a, b, lane, edge, dir, waypoints);
   },
 
-  renderEdges(g, idx, vm, status) {
+  renderEdges(g, idx, vm, status, opts) {
+    const cheap = !!(opts && opts.cheap);
     this._portOffsets = this.computeEdgePorts(vm.edges, (g && g.board && g.board.direction) || 'LR');
     const seen = new Set();
     const pairCount = new Map(), pairIdx = new Map();
+    const vp = this.worldViewport();
+    const lod = this.lodLevel();
+    const useSvg = lod !== 'overview';
     for (const e of vm.edges) { const k = [e.source, e.target].sort().join('|'); pairCount.set(k, (pairCount.get(k) || 0) + 1); }
+    this._edgeGeos = new Map();
     for (const de of vm.edges) {
       const a = this.pos.get(de.source), b = this.pos.get(de.target); if (!a || !b) continue;
       const e = idx.edges.get(de.edgeId);
       const k = [de.source, de.target].sort().join('|'); const i = pairIdx.get(k) || 0; pairIdx.set(k, i + 1);
       const lane = pairCount.get(k) > 1 ? (i - (pairCount.get(k) - 1) / 2) * (de.source < de.target ? 1 : -1) : 0;
       de.lane = lane;
-      const geo = this.edgeGeom(a, b, lane, e, de);
-      const st = status.get(de.edgeId) || '';
       const selected = UI.sel.edges.has(de.edgeId);
+      const onScreen = this.edgeIntersectsView(a, b, vp);
+      if (!onScreen && !selected) continue;
+      if (!useSvg && !selected) {
+        const geo = this.edgeGeom(a, b, lane, e, de, cheap);
+        this._edgeGeos.set(de.id, { de, e, geo, a, b });
+        continue;
+      }
+      const geo = this.edgeGeom(a, b, lane, e, de, cheap);
+      this._edgeGeos.set(de.id, { de, e, geo, a, b });
+      const st = status.get(de.edgeId) || '';
       const mk = selected ? 'sel' : st || 'def';
       let el = this.edgeEls.get(de.id);
       if (!el) {
@@ -4640,6 +5797,81 @@ const Canvas = {
     this.renderKnobs(idx);
   },
 
+  drawBulk() {
+    const cv = this.bulk; if (!cv) return;
+    const sr = this.stageRect();
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.max(1, sr.width), H = Math.max(1, sr.height);
+    if (cv.width !== Math.floor(W * dpr) || cv.height !== Math.floor(H * dpr)) {
+      cv.width = Math.floor(W * dpr); cv.height = Math.floor(H * dpr);
+      cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    }
+    const c = cv.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, W, H);
+    const lod = this.lodLevel();
+    const vp = this.worldViewport(80);
+    let colors = this._bulkColors;
+    if (!colors) {
+      try {
+        const css = getComputedStyle(document.documentElement);
+        colors = {
+          edge: (css.getPropertyValue('--edge') || '').trim() || '#AEAEB2',
+          accent: (css.getPropertyValue('--accent') || '').trim() || '#0071E3',
+          surface: (css.getPropertyValue('--surface') || '').trim() || '#fff',
+          label: (css.getPropertyValue('--label-4') || '').trim() || '#aaa',
+          sep: (css.getPropertyValue('--sep-strong') || '').trim() || '#ddd'
+        };
+      } catch (_) { colors = { edge: '#AEAEB2', accent: '#0071E3', surface: '#fff', label: '#aaa', sep: '#ddd' }; }
+      this._bulkColors = colors;
+    }
+    c.save();
+    c.translate(UI.vp.x, UI.vp.y);
+    c.scale(UI.vp.k, UI.vp.k);
+    const edges = (this.vm && this.vm.edges) || [];
+    c.lineWidth = lod === 'overview' ? 1.2 / UI.vp.k : 1.5 / UI.vp.k;
+    c.strokeStyle = colors.edge;
+    c.lineCap = 'round';
+    let drawn = 0;
+    const maxLines = lod === 'overview' ? 2500 : 4000;
+    for (const de of edges) {
+      const a = this.pos.get(de.source), b = this.pos.get(de.target); if (!a || !b) continue;
+      if (!this.edgeIntersectsView(a, b, vp)) continue;
+      if (this.edgeEls.has(de.id) && lod !== 'overview') continue;
+      const cached = this._edgeGeos && this._edgeGeos.get(de.id);
+      c.beginPath();
+      if (cached && cached.geo && cached.geo.d && lod !== 'overview') {
+        try { const p = new Path2D(cached.geo.d); c.stroke(p); } catch (_) {
+          c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+        }
+      } else {
+        c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+      }
+      if (++drawn >= maxLines) break;
+    }
+    if (lod === 'overview' || lod === 'capsule') {
+      for (const [id, r] of this.pos) {
+        if (this.els.has(id)) continue;
+        if (!this.rectsIntersect(r.x, r.y, r.w, r.h, vp.x1, vp.y1, vp.x2, vp.y2)) continue;
+        const sel = UI.sel.nodes.has(id);
+        c.fillStyle = sel ? colors.accent : colors.surface;
+        c.strokeStyle = sel ? colors.accent : colors.sep;
+        c.lineWidth = 1 / UI.vp.k;
+        const x = r.x - r.w / 2, y = r.y - r.h / 2;
+        if (lod === 'overview') {
+          const s = Math.max(4 / UI.vp.k, Math.min(r.w, r.h));
+          c.fillRect(r.x - s / 2, r.y - s / 2, s, s);
+        } else {
+          c.beginPath();
+          if (c.roundRect) c.roundRect(x, y, r.w, r.h, 8);
+          else c.rect(x, y, r.w, r.h);
+          c.fill(); c.stroke();
+        }
+      }
+    }
+    c.restore();
+  },
+
   renderKnobs(idx) {
     this.tempG.querySelectorAll('.knob').forEach((k) => k.remove());
     if (this.readonly || UI.sel.edges.size !== 1 || UI.sel.nodes.size) return;
@@ -4660,7 +5892,7 @@ const Canvas = {
     const a = this.pos.get(de.source), b = this.pos.get(de.target);
     if (!a || !b) return;
     const e = this.D && this.D.g && this.D.g.edges && this.D.g.edges.find((x) => x.id === de.edgeId);
-    const geo = this.edgeGeom(a, b, de.lane || 0, e, de);
+    const geo = this.edgeGeom(a, b, de.lane || 0, e, de, true);
     const el = this.edgeEls.get(de.id);
     if (el && el.children && el.children.length >= 2) {
       el.children[0].setAttribute('d', geo.d);
@@ -4756,8 +5988,19 @@ const Canvas = {
     this.stage.style.setProperty('--inv', Math.min(2.0, 1 / k).toFixed(3));
     const pct = $('#zoom-pct'); if (pct) pct.textContent = `${Math.round(k * 100)}%`;
     if (!this.gesture || this.gesture.kind === 'none') this.positionCtxBar();
-    this.requestMinimap();
+    this.scheduleViewportSync();
+    this.requestMinimap(true);
     Store.viewports[UI.ctx || 'root'] = { ...UI.vp };
+  },
+  scheduleViewportSync() {
+    if (this._vpSync) return;
+    this._vpSync = requestAnimationFrame(() => {
+      this._vpSync = null;
+      if (!this.D || !this.vm) return;
+      const g = this.D.g; const idx = FB.index(g);
+      this.syncMountedNodes(g, idx, this.vm, this.D.status || new Map(), this._annCount || new Map(), this._kidCount || new Map(), this.externalByNode);
+      this.drawBulk();
+    });
   },
   renderChrome() {
     this.applyViewport();
@@ -4800,20 +6043,28 @@ const Canvas = {
     if (bar.dataset.key !== key || bar.classList.contains('hidden')) { bar.dataset.key = key; App.fillCtxBar(bar, ids); }
     bar.classList.remove('hidden');
   },
-  requestMinimap() {
+  requestMinimap(indicatorOnly) {
+    if (indicatorOnly && this._miniLayer && this.mini) {
+      if (this._miniIndRaf) return;
+      this._miniIndRaf = requestAnimationFrame(() => {
+        this._miniIndRaf = null;
+        this.drawMinimap(true);
+      });
+      return;
+    }
     if (this._miniRaf) return;
     this._miniRaf = requestAnimationFrame(() => {
       this._miniRaf = null;
-      this.drawMinimap();
+      this.drawMinimap(false);
     });
   },
-  drawMinimap() {
+  drawMinimap(indicatorOnly) {
     const cv = $('#minimap canvas'); if (!cv || !this.pos.size) { if (cv) cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); return; }
     const dpr = window.devicePixelRatio || 1;
     if (!this._miniSize) this._miniSize = { w: cv.clientWidth || 180, h: cv.clientHeight || 120 };
     const W = this._miniSize.w, H = this._miniSize.h;
     if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
-    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
     const rs = [...this.pos.values()];
     const sr = this.stageRect();
     const sw = sr.width, sh = sr.height;
@@ -4830,13 +6081,26 @@ const Canvas = {
         _miniColors = colors = { label4: (css.getPropertyValue('--label-4') || '').trim() || '#aaa', accent: (css.getPropertyValue('--accent') || '').trim() || '#0066cc' };
       } catch (_) { _miniColors = colors = { label4: '#aaa', accent: '#0066cc' }; }
     }
-    c.fillStyle = colors.label4;
-    for (const [id, r] of this.pos) {
-      const isSel = UI.sel.nodes.has(id);
-      c.globalAlpha = isSel ? 1 : 0.7;
-      c.fillStyle = isSel ? colors.accent : colors.label4;
-      c.fillRect(ox + (r.x - r.w / 2 - x1) * s, oy + (r.y - r.h / 2 - y1) * s, Math.max(2, r.w * s), Math.max(2, r.h * s));
+    const layerKey = `${this.pos.size}|${this.D && this.D.g && this.D.g.project.updatedAt}|${W}x${H}`;
+    if (!indicatorOnly || !this._miniLayer || this._miniLayerKey !== layerKey) {
+      if (!this._miniLayer || this._miniLayer.width !== cv.width || this._miniLayer.height !== cv.height) {
+        this._miniLayer = document.createElement('canvas');
+        this._miniLayer.width = cv.width; this._miniLayer.height = cv.height;
+      }
+      const lc = this._miniLayer.getContext('2d');
+      lc.setTransform(dpr, 0, 0, dpr, 0, 0);
+      lc.clearRect(0, 0, W, H);
+      lc.fillStyle = colors.label4;
+      for (const [id, r] of this.pos) {
+        const isSel = UI.sel.nodes.has(id);
+        lc.globalAlpha = isSel ? 1 : 0.7;
+        lc.fillStyle = isSel ? colors.accent : colors.label4;
+        lc.fillRect(ox + (r.x - r.w / 2 - x1) * s, oy + (r.y - r.h / 2 - y1) * s, Math.max(2, r.w * s), Math.max(2, r.h * s));
+      }
+      this._miniLayerKey = layerKey;
     }
+    c.clearRect(0, 0, W, H);
+    c.drawImage(this._miniLayer, 0, 0, W, H);
     c.globalAlpha = 1; c.strokeStyle = colors.accent; c.lineWidth = 1.5;
     c.strokeRect(ox + (v.x - x1) * s, oy + (v.y - y1) * s, v.w * s, v.h * s);
   },
@@ -4952,6 +6216,7 @@ const Canvas = {
     const saved = Store.viewports[moduleId || 'root'] ? { ...Store.viewports[moduleId || 'root'] } : null;
     UI.ctx = moduleId;
     UI.sel.nodes.clear(); UI.sel.edges.clear(); UI.sel.group = null;
+    if (this.edgeCache) this.edgeCache.clear();
     for (const el of this.els.values()) el.remove(); this.els.clear();
     for (const el of this.frameEls.values()) el.remove(); this.frameEls.clear();
     this.render();
@@ -4982,24 +6247,28 @@ const Canvas = {
   select(ids, additive) {
     if (!additive) { UI.sel.nodes.clear(); UI.sel.edges.clear(); UI.sel.group = null; }
     for (const id of ids) { if (additive && UI.sel.nodes.has(id)) UI.sel.nodes.delete(id); else UI.sel.nodes.add(id); }
-    this.render(); App.selectionChanged();
+    this.render({ only: 'selection' }); App.selectionChanged();
   },
   selectEdge(id, additive) {
     if (!additive) { UI.sel.nodes.clear(); UI.sel.edges.clear(); UI.sel.group = null; }
     if (additive && UI.sel.edges.has(id)) UI.sel.edges.delete(id); else UI.sel.edges.add(id);
-    this.render(); App.selectionChanged();
+    this.render({ only: 'selection' }); App.selectionChanged();
   },
   clearSel() {
     if (!UI.sel.nodes.size && !UI.sel.edges.size && !UI.sel.group) return;
-    UI.sel.nodes.clear(); UI.sel.edges.clear(); UI.sel.group = null; this.render(); App.selectionChanged();
+    UI.sel.nodes.clear(); UI.sel.edges.clear(); UI.sel.group = null; this.render({ only: 'selection' }); App.selectionChanged();
   },
 
   /* ---------- hit testing ---------- */
   nodeAt(wx, wy, inflate, exclude) {
+    const i = inflate || 0;
+    const hits = this.spatial && this.spatial.items.size
+      ? this.spatial.query(wx - 80 - i, wy - 80 - i, wx + 80 + i, wy + 80 + i)
+      : this.pos.keys();
     let best = null, bd = Infinity;
-    for (const [id, r] of this.pos) {
+    for (const id of hits) {
       if (id === exclude) continue;
-      const i = inflate || 0;
+      const r = this.pos.get(id); if (!r) continue;
       if (Math.abs(wx - r.x) <= r.w / 2 + i && Math.abs(wy - r.y) <= r.h / 2 + i) { const d = Math.hypot(wx - r.x, wy - r.y); if (d < bd) { bd = d; best = id; } }
     }
     return best;
@@ -5122,7 +6391,11 @@ const Canvas = {
     if (port) { e.preventDefault(); App.revealNode(port.dataset.port); return; }
     const resizer = t.closest('.h-resize');
     const plus = t.closest('.h-plus');
-    const blk = t.closest('.blk');
+    let blk = t.closest('.blk');
+    if (!blk && !resizer && !plus && !t.closest('.port, .knob, [data-frame-head], .e-hit, .e-label')) {
+      const hid = this.nodeAt(w.x, w.y, 6);
+      if (hid) blk = this.els.get(hid) || { dataset: { id: hid }, closest: () => null };
+    }
     if (resizer && blk && !this.readonly) {
       e.preventDefault(); e.stopPropagation();
       const id = blk.dataset.id;
@@ -5192,6 +6465,8 @@ const Canvas = {
       const key = fh.dataset.frameHead; const [kind, id] = key.split(':');
       if (t.closest('[data-act="collapse"]')) { if (!this.readonly) App.setCollapsed(id, true); return; }
       if (t.closest('[data-act="enter"]')) { this.goTo(id); return; }
+      if (t.closest('[data-act="focus"]')) { App.focusModule(id); return; }
+      if (t.closest('[data-act="to-module"]')) { if (!this.readonly) App.convertGroupToModule(id); return; }
       e.preventDefault();
       UI.sel.nodes.clear(); UI.sel.edges.clear(); UI.sel.group = kind === 'g' ? id : null;
       const g = Store.graph; const idx = FB.index(g);
@@ -5431,6 +6706,7 @@ const Canvas = {
     }
     if (gs.kind === 'drag') {
       if (gs.moved) {
+        if (gs.movers) this.invalidateEdgesFor(gs.movers.map((n) => n.id));
         Store.end(gs.movers.length > 1 ? `Move ${gs.movers.length} blocks` : 'Move block', { source: 'drag' });
         this.render();
       }
@@ -5457,7 +6733,17 @@ const Canvas = {
     const groupData = new Map();
     const isMagnetic = Settings.get('magneticRepulsion') !== false;
     if (isMagnetic && this.vm && this.vm.visible) {
-      for (const sid of this.vm.visible) {
+      const nearby = new Set();
+      if (this.spatial && this.spatial.items.size) {
+        for (const mid of moverIds) {
+          const p = this.pos.get(mid); if (!p) continue;
+          for (const id of this.spatial.nearby(p.x, p.y, 480)) nearby.add(id);
+        }
+      } else {
+        for (const id of this.vm.visible) nearby.add(id);
+      }
+      for (const sid of nearby) {
+        if (!this.vm.visible.has(sid)) continue;
         if (!moverIds.has(sid)) {
           const sn = idx.nodes.get(sid);
           const sp = this.pos.get(sid);
@@ -6067,39 +7353,127 @@ const Canvas = {
   },
 
   /* ---------- animated auto layout ---------- */
-  autoLayout(dir) {
+  showLayoutBanner(text) {
+    let bar = $('#layout-banner');
+    if (!bar) {
+      bar = h('div', { id: 'layout-banner', class: 'mode-banner' },
+        h('span', { id: 'layout-banner-text' }, text || 'Laying out…'),
+        h('button', { class: 'btn', type: 'button', onclick: () => Canvas.cancelLayout() }, 'Cancel')
+      );
+      $('#banner').append(bar);
+    }
+    const t = $('#layout-banner-text'); if (t) t.textContent = text || 'Laying out…';
+    bar.classList.remove('hidden');
+  },
+  hideLayoutBanner() { const bar = $('#layout-banner'); if (bar) bar.remove(); },
+  cancelLayout() {
+    this.layoutRev++;
+    FB.LayoutJob.cancelAll();
+    if (this.layoutTween) { this.layoutTween(); this.layoutTween = null; }
+    this.hideLayoutBanner();
+    Toast.show('Layout cancelled');
+  },
+  autoLayout(dir, opts) {
     if (UI.mode.kind !== 'live') return;
+    const o = opts || {};
     const g = Store.graph;
     if (dir && dir !== g.board.direction) Store.commit('Change direction', (d) => { d.board.direction = dir; });
     const G = Store.graph; const idx = FB.index(G);
-    G.__idx = idx; const vm = FB.visibleModel(G, UI.ctx); delete G.__idx;
-    const ids = [...vm.visible]; if (!ids.length) return;
-    const kc = (id) => { const m = idx.moduleByNode.get(id); return m ? G.nodes.filter((n) => n.parent === m.id).length : 0; };
-    const nodes = ids.map((id) => ({ id, ...this.nodeSize(idx.nodes.get(id), idx.moduleByNode.has(id), kc(id)) }));
-    // frames need breathing room: inflate nodes inside expanded modules slightly
-    const lay = FB.layout(nodes, vm.edges, G.board.direction, { rankGap: vm.frames.length ? 120 : 96, nodeGap: vm.frames.length ? 48 : 36, groups: G.groups });
-    this.edgeRoutes = lay.routes || new Map();
-    // absolute targets → relative positions (expanded module nodes move to their members' centroid)
-    const absT = new Map(lay);
-    const modTargets = new Map();
-    const depth = (m) => FB.modulePath(G, m).length;
-    const frames = vm.frames.slice().sort((a, b) => depth(a.moduleId) - depth(b.moduleId));
-    for (const f of frames) { const ps = f.members.map((id) => absT.get(id)).filter(Boolean); if (!ps.length) continue; modTargets.set(f.nodeId, { x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps.reduce((s, p) => s + p.y, 0) / ps.length }); }
-    const absOfParent = (pid) => { if (!pid || pid === UI.ctx) return { x: 0, y: 0 }; const m = idx.modules.get(pid); const t = modTargets.get(m.nodeId); if (t) return t; const mn = idx.nodes.get(m.nodeId); const o = absOfParent(mn.parent); return { x: o.x + mn.x, y: o.y + mn.y }; };
-    const target = new Map();
-    for (const [nid, t] of modTargets) { const n = idx.nodes.get(nid); const o = absOfParent(n.parent); target.set(nid, { x: t.x - o.x, y: t.y - o.y }); }
-    for (const id of ids) { const n = idx.nodes.get(id); const o = absOfParent(n.parent); const p = absT.get(id); target.set(id, { x: Math.round(p.x - o.x), y: Math.round(p.y - o.y) }); }
-    const movers = [...target.keys()].map((id) => idx.nodes.get(id));
-    const from = movers.map((n) => ({ x: n.x, y: n.y }));
-    Store.begin();
-    if (this.layoutTween) this.layoutTween();
-    this.layoutTween = tween(420, (t) => {
-      movers.forEach((n, i) => { const to = target.get(n.id); n.x = from[i].x + (to.x - from[i].x) * t; n.y = from[i].y + (to.y - from[i].y) * t; });
-      this.render();
-    }, () => {
-      movers.forEach((n) => { const to = target.get(n.id); n.x = to.x; n.y = to.y; });
-      Store.end('Auto layout'); this.fit(true);
-    });
+    G.__idx = idx;
+    const scope = o.scope || 'view';
+    let ids;
+    if (scope === 'selection' && UI.sel.nodes.size) ids = [...UI.sel.nodes];
+    else if (scope === 'project') ids = G.nodes.map((n) => n.id);
+    else {
+      const vm = FB.visibleModel(G, UI.ctx);
+      ids = [...vm.visible];
+    }
+    const vm = FB.visibleModel(G, UI.ctx); delete G.__idx;
+    if (!ids.length) return;
+    const idSet = new Set(ids);
+    const kc = (id) => { const m = idx.moduleByNode.get(id); return m ? (idx.children.get(m.id) || []).length : 0; };
+    const nodes = ids.map((id) => {
+      const n = idx.nodes.get(id); if (!n) return null;
+      return Object.assign({ id, owner: n.owner, type: n.type, status: n.status }, this.nodeSize(n, idx.moduleByNode.has(id), kc(id)));
+    }).filter(Boolean);
+    const edges = (scope === 'project' ? G.edges : vm.edges).filter((e) => idSet.has(e.source) && idSet.has(e.target));
+    const algorithm = o.algorithm || 'smart';
+    const spacing = o.spacing || 'normal';
+    const rankGap = spacing === 'compact' ? 72 : spacing === 'roomy' ? 140 : (vm.frames.length ? 120 : 96);
+    const nodeGap = spacing === 'compact' ? 24 : spacing === 'roomy' ? 64 : (vm.frames.length ? 48 : 36);
+    const jobOpts = {
+      rankGap, nodeGap, groups: G.groups,
+      laneField: o.laneField, centerId: o.centerId || (UI.sel.nodes.size === 1 ? [...UI.sel.nodes][0] : null)
+    };
+    const rev = ++this.layoutRev;
+    const storeRev = Store.rev;
+    this.showLayoutBanner(`Layout · ${algorithm}…`);
+    const applyResult = (layMap, routes) => {
+      if (rev !== this.layoutRev || Store.rev !== storeRev) return;
+      this.edgeRoutes = routes || new Map();
+      this.edgeCache.clear();
+      const absT = layMap;
+      const modTargets = new Map();
+      const depth = (m) => FB.modulePath(G, m).length;
+      const frames = vm.frames.slice().sort((a, b) => depth(a.moduleId) - depth(b.moduleId));
+      for (const f of frames) { const ps = f.members.map((id) => absT.get(id)).filter(Boolean); if (!ps.length) continue; modTargets.set(f.nodeId, { x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps.reduce((s, p) => s + p.y, 0) / ps.length }); }
+      const absOfParent = (pid) => { if (!pid || pid === UI.ctx) return { x: 0, y: 0 }; const m = idx.modules.get(pid); const t = modTargets.get(m.nodeId); if (t) return t; const mn = idx.nodes.get(m.nodeId); const off = absOfParent(mn.parent); return { x: off.x + mn.x, y: off.y + mn.y }; };
+      const target = new Map();
+      for (const [nid, t] of modTargets) { const n = idx.nodes.get(nid); const off = absOfParent(n.parent); target.set(nid, { x: t.x - off.x, y: t.y - off.y }); }
+      for (const id of ids) {
+        const n = idx.nodes.get(id); const p = absT.get(id); if (!n || !p) continue;
+        const off = absOfParent(n.parent);
+        target.set(id, { x: Math.round(p.x - off.x), y: Math.round(p.y - off.y) });
+      }
+      const movers = [...target.keys()].map((id) => idx.nodes.get(id)).filter(Boolean);
+      const from = movers.map((n) => ({ x: n.x, y: n.y }));
+      const visibleMovers = this.mounted && this.mounted.size
+        ? movers.filter((n) => this.mounted.has(n.id))
+        : movers.slice(0, 80);
+      Store.begin();
+      if (this.layoutTween) this.layoutTween();
+      const finish = () => {
+        movers.forEach((n) => { const to = target.get(n.id); n.x = to.x; n.y = to.y; });
+        Store.end(algorithm === 'smart' ? 'Auto layout' : `Layout · ${algorithm}`);
+        this.hideLayoutBanner();
+        this.fit(true);
+      };
+      if (movers.length > 800 || reduceMotion()) {
+        finish();
+        this.render();
+        return;
+      }
+      this.layoutTween = tween(420, (t) => {
+        if (rev !== this.layoutRev) return;
+        movers.forEach((n, i) => { const to = target.get(n.id); n.x = from[i].x + (to.x - from[i].x) * t; n.y = from[i].y + (to.y - from[i].y) * t; });
+        if (visibleMovers.length && visibleMovers.length < movers.length) {
+          for (const n of visibleMovers) {
+            const p = this.pos.get(n.id); if (p) { p.x = n.x; p.y = n.y; }
+            const el = this.els.get(n.id);
+            if (el && p) el.style.transform = `translate3d(${p.x - p.w / 2}px, ${p.y - p.h / 2}px, 0)`;
+          }
+          this.drawBulk();
+        } else this.render({ only: 'positions', cheap: true });
+      }, finish);
+    };
+    const runLocal = () => {
+      try {
+        const lay = FB.runLayout(algorithm, nodes, edges, G.board.direction, jobOpts);
+        applyResult(new Map(lay), lay.routes || new Map());
+      } catch (err) {
+        this.hideLayoutBanner();
+        FB.log('ERROR', 'layout_failed', { err: String(err && err.stack || err) });
+        Toast.show('Layout failed.', 'error');
+      }
+    };
+    if (typeof Worker === 'undefined' || nodes.length < 80) { runLocal(); return; }
+    FB.LayoutJob.run({
+      rev, algorithm, nodes, edges, dir: G.board.direction, opts: jobOpts, fn: 'runLayout'
+    }).then((msg) => {
+      if (!msg || msg.stale || msg.cancelled || rev !== this.layoutRev) { this.hideLayoutBanner(); return; }
+      if (!msg.ok) { runLocal(); return; }
+      applyResult(new Map(msg.positions), new Map(msg.routes || []));
+    }).catch(() => runLocal());
   }
 };
 
@@ -6233,20 +7607,25 @@ const App = {
     if (evt.kind === 'versions') { this.refreshPanels(); return; }
     if (evt.kind === 'change' || evt.kind === 'load') {
       if (Canvas.ensurePositions(Store.graph)) Store.persist();
-      // prune stale selection & context
       const idx = FB.index(Store.graph);
       for (const id of [...UI.sel.nodes]) if (!idx.nodes.has(id)) UI.sel.nodes.delete(id);
       for (const id of [...UI.sel.edges]) if (!idx.edges.has(id)) UI.sel.edges.delete(id);
       if (UI.sel.group && !Store.graph.groups.some((g) => g.id === UI.sel.group)) UI.sel.group = null;
       if (UI.ctx && !idx.modules.has(UI.ctx)) UI.ctx = null;
-      if (evt.kind === 'change' && evt.source !== 'drag') Canvas.animateNew = true;
-      Canvas.render();
-      if (evt.source !== 'editor') MM.syncFromGraph();
+      const changes = new Set(evt.changes || ['structure', 'positions', 'labels', 'connections', 'hierarchy']);
+      const graphRewritten = evt.kind === 'load' || evt.history || changes.has('structure') || changes.has('hierarchy') || changes.has('connections') || changes.has('labels');
+      if (evt.kind === 'change' && evt.source !== 'drag' && graphRewritten) Canvas.animateNew = true;
+      if (evt.source === 'drag' && changes.size === 1 && changes.has('positions')) Canvas.render({ only: 'positions', cheap: true });
+      else Canvas.render();
+      const mermaidDirty = evt.source !== 'editor' && (evt.kind === 'load' || changes.has('structure') || changes.has('connections') || changes.has('labels') || changes.has('hierarchy') || changes.has('metadata'));
+      if (mermaidDirty && (App.sideTab === 'mermaid' || evt.kind === 'load')) MM.syncFromGraph();
+      else if (mermaidDirty) MM.lastText = '';
       this.setSaveState('Editing…');
       $('#btn-undo').disabled = !Store.undo.length; $('#btn-redo').disabled = !Store.redo.length;
       $('#btn-undo').title = Store.undo.length ? `Undo ${Store.undo[Store.undo.length - 1].label.toLowerCase()} (${MOD}Z)` : `Undo (${MOD}Z)`;
       const pn = $('#proj-name'); if (document.activeElement !== pn) { pn.value = Store.graph.project.name; pn.size = Math.max(8, Math.min(40, pn.value.length + 1)); }
-      if (evt.source !== 'drag' && evt.source !== 'inspector') this.refreshPanels(); else this.refreshPanelsSoon();
+      if (evt.source !== 'drag' && evt.source !== 'inspector' && (graphRewritten || evt.kind === 'load')) this.refreshPanels();
+      else if (evt.source === 'drag') this.refreshPanelsSoon();
       if (evt.source === 'inspector') this.refreshSidebarSoon();
       MM.highlightSelection();
       this.updateGroupsToModulesBtn();
@@ -6255,6 +7634,13 @@ const App = {
   updateGroupsToModulesBtn() {
     const btn = $('#btn-groups-to-modules');
     if (!btn) return;
+    if (this._convertingGroups) {
+      btn.disabled = true;
+      btn.title = 'Converting groups to modules…';
+      const lbl = btn.querySelector('.lbl');
+      if (lbl) lbl.textContent = 'Converting…';
+      return;
+    }
     const gc = (Store.graph && Store.graph.groups) ? Store.graph.groups.length : 0;
     btn.disabled = gc === 0;
     btn.title = gc > 0 ? `Convert all ${gc} group${gc === 1 ? '' : 's'} to module${gc === 1 ? '' : 's'}` : 'Convert all groups to modules (no groups)';
@@ -6435,25 +7821,189 @@ const App = {
     const v = await Sheets.prompt('Rename group', gr.name, 'Group name');
     if (v) Store.commit('Rename group', (g) => { const x = g.groups.find((k) => k.id === id); if (x) x.name = v; });
   },
-  convertAllGroupsToModules() {
+  convertGroupToModule(groupId) {
     if (!this.guardLive()) return;
+    const gr = Store.graph.groups.find((x) => x.id === groupId);
+    if (!gr) return;
+    const name = gr.name;
+    const mod = Store.commit('Convert group to module', (d) => FB.mut.convertGroupToModule(d, groupId));
+    UI.sel.group = null;
+    if (mod) UI.sel.nodes = new Set([mod.nodeId]);
+    else UI.sel.nodes.clear();
+    Canvas.render();
+    this.selectionChanged();
+    if (mod && typeof Memory !== 'undefined' && Memory.list) {
+      Memory.list('group', groupId).then(async (items) => {
+        for (const it of items || []) {
+          it.targetType = 'module';
+          it.targetId = mod.nodeId;
+          await Memory.adapter.put('manifest', it);
+        }
+      }).catch((err) => FB.log('WARN', 'memory_retarget_failed', { err: String(err) }));
+    }
+    Toast.show(`Converted “${name}” to a module.`, 'ok');
+  },
+  collapseAllModules() {
+    if (!this.guardLive()) return;
+    Store.commit('Collapse all modules', (g) => { for (const m of g.modules) m.collapsed = true; });
+    Toast.show('Collapsed all modules');
+  },
+  expandThisLevel() {
+    if (!this.guardLive()) return;
+    Store.commit('Expand this level', (g) => {
+      for (const m of g.modules) {
+        const mn = g.nodes.find((n) => n.id === m.nodeId);
+        if ((mn && (mn.parent || null) === (UI.ctx || null)) || (!mn && !UI.ctx)) m.collapsed = false;
+      }
+    });
+    Toast.show('Expanded this level');
+  },
+  focusModule(moduleId) {
+    const id = moduleId || UI.ctx || (Store.graph.modules.find((m) => UI.sel.nodes.has(m.nodeId)) || {}).id;
+    if (!id) { Toast.show('Select a module to focus.'); return; }
+    Canvas.goTo(id, { fit: true });
+  },
+  generateStress(kind, count) {
+    if (!this.guardLive()) return;
+    const n = count || 200;
+    if (n >= 2000 && !confirm(`Generate ${n} blocks (${kind})? This replaces the current system.`)) return;
+    const g = FB.generateStress(kind, n, { longLabels: n >= 2000, varied: true });
+    const keep = FB.clone(Store.graph.project);
+    Store.commit(`Generate ${kind} ${n}`, (d) => {
+      Object.keys(d).forEach((k) => delete d[k]);
+      Object.assign(d, g);
+      d.project = Object.assign(keep, { name: g.project.name, updatedAt: Date.now() });
+    });
+    UI.ctx = null; UI.sel = { nodes: new Set(), edges: new Set(), group: null };
+    Canvas.render(); Canvas.fit(false);
+    this.refreshPanels();
+    Toast.show(`Generated ${Store.graph.nodes.length} blocks / ${Store.graph.edges.length} connections`, 'ok');
+  },
+  showConversionHud(total, onCancel) {
+    const existing = document.querySelector('.progress-hud');
+    if (existing) existing.remove();
+
+    const hud = h('div', { class: 'progress-hud', role: 'status', 'aria-live': 'polite' },
+      h('div', { class: 'progress-hud-top' },
+        h('div', { class: 'progress-hud-title' }, iconEl('cube', 'sm'), 'Converting Groups'),
+        h('span', { class: 'progress-hud-pct' }, '0%')
+      ),
+      h('div', { class: 'progress-hud-track' },
+        h('div', { class: 'progress-hud-bar' })
+      ),
+      h('div', { class: 'progress-hud-bottom' },
+        h('span', { class: 'progress-hud-status' }, `0 of ${total} converted (${total} in queue)`),
+        h('button', { class: 'btn sm', type: 'button', onclick: () => onCancel && onCancel() }, 'Cancel')
+      )
+    );
+
+    const stage = document.getElementById('stage') || document.body;
+    stage.appendChild(hud);
+
+    const barEl = hud.querySelector('.progress-hud-bar');
+    const pctEl = hud.querySelector('.progress-hud-pct');
+    const statusEl = hud.querySelector('.progress-hud-status');
+
+    return {
+      update(done, remaining) {
+        const pct = Math.min(100, Math.max(0, Math.round((done / Math.max(1, total)) * 100)));
+        if (barEl) barEl.style.width = pct + '%';
+        if (pctEl) pctEl.textContent = pct + '%';
+        if (statusEl) statusEl.textContent = `${done} of ${total} converted (${remaining} in queue)`;
+      },
+      close() {
+        hud.classList.add('closing');
+        setTimeout(() => hud.remove(), 140);
+      }
+    };
+  },
+  async convertAllGroupsToModules() {
+    if (!this.guardLive()) return;
+    if (this._convertingGroups) {
+      Toast.show('Conversion already in progress.', 'warn');
+      return;
+    }
     const g = Store.graph;
     if (!g || !g.groups || !g.groups.length) {
       Toast.show('No groups in this system to convert.', 'warn');
       return;
     }
-    const count = g.groups.length;
+    const total = g.groups.length;
     Canvas.ensurePositions(g);
-    let created = [];
-    Store.commit(`Convert ${count} group${count === 1 ? '' : 's'} to module${count === 1 ? '' : 's'}`, (d) => {
-      created = FB.mut.convertAllGroupsToModules(d);
+
+    const getDepth = (gr) => {
+      let d = 0; let cur = gr; const seen = new Set();
+      while (cur && cur.parentGroupId && !seen.has(cur.parentGroupId)) {
+        seen.add(cur.parentGroupId);
+        cur = g.groups.find((x) => x.id === cur.parentGroupId);
+        if (cur) d++;
+      }
+      return d;
+    };
+    const queue = [...g.groups].sort((a, b) => getDepth(b) - getDepth(a));
+
+    const snapBefore = JSON.stringify(Store.graph);
+    let cancelled = false;
+    this._convertingGroups = true;
+    this.updateGroupsToModulesBtn();
+
+    const hud = this.showConversionHud(total, () => {
+      cancelled = true;
     });
+
+    const BATCH_SIZE = 4;
+    const created = [];
+    const consumed = new Set();
+    let processed = 0;
+
+    try {
+      while (queue.length > 0 && !cancelled) {
+        const batch = queue.splice(0, BATCH_SIZE);
+        for (const gr of batch) {
+          if (cancelled) break;
+          const mod = FB.mut.convertOneGroupInBatch(Store.graph, gr, consumed, { collapsed: true });
+          if (mod) created.push(mod);
+          processed++;
+        }
+        hud.update(processed, queue.length);
+        // Yield to browser event loop so DOM updates, animations, and Cancel button clicks are responsive
+        await new Promise((resolve) => setTimeout(resolve, 16));
+      }
+    } catch (err) {
+      FB.log('ERROR', 'convert_all_groups_failed', { err: String(err && err.stack || err) });
+      cancelled = true;
+    } finally {
+      this._convertingGroups = false;
+      this.updateGroupsToModulesBtn();
+      hud.close();
+    }
+
+    if (cancelled) {
+      Store.graph = JSON.parse(snapBefore);
+      Store.reindex();
+      Canvas.render();
+      this.selectionChanged();
+      this.refreshPanels();
+      Toast.show('Group conversion cancelled. Diagram restored.', 'warn');
+      return;
+    }
+
+    Store.graph.project.updatedAt = Date.now();
+    Store.reindex();
+    Store.rev++;
+
+    const count = created.length || total;
+    const label = `Convert ${count} group${count === 1 ? '' : 's'} to module${count === 1 ? '' : 's'}`;
+    Store.pushHistory({ label, kind: 'snap', snap: JSON.parse(snapBefore) }, true);
+
     UI.sel.group = null;
     UI.sel.nodes.clear();
     Canvas.render();
     this.selectionChanged();
-    const actual = created.length || count;
-    Toast.show(`Converted ${actual} group${actual === 1 ? '' : 's'} to module${actual === 1 ? '' : 's'}.`, 'ok');
+    this.refreshPanels();
+    Store.emit({ kind: 'change', source: 'app', changes: ['structure', 'hierarchy', 'connections', 'labels'] });
+    Store.persist();
+    Toast.show(`Converted ${count} group${count === 1 ? '' : 's'} to module${count === 1 ? '' : 's'}.`, 'ok');
   },
   setCollapsed(moduleId, collapsed) {
     if (!this.guardLive()) return;
@@ -6735,6 +8285,10 @@ const App = {
   modulesView() {
     const g = Store.graph; const idx = FB.index(g);
     const out = [h('div', { class: 'side-head' }, h('h3', null, 'Modules'), h('button', { class: 'btn plain', disabled: UI.sel.nodes.size === 0 || UI.mode.kind !== 'live', onclick: () => this.createModule() }, 'Create from selection'))];
+    out.push(h('div', { style: { padding: '0 4px 8px', display: 'flex', flexWrap: 'wrap', gap: '6px' } },
+      h('button', { class: 'btn', disabled: UI.mode.kind !== 'live' || !g.modules.length, onclick: () => this.collapseAllModules() }, 'Collapse all'),
+      h('button', { class: 'btn', disabled: UI.mode.kind !== 'live' || !g.modules.length, onclick: () => this.expandThisLevel() }, 'Expand this level'),
+      h('button', { class: 'btn', disabled: !g.modules.length, onclick: () => this.focusModule() }, 'Focus module')));
     if (g.groups && g.groups.length > 0) {
       out.push(h('div', { style: { padding: '4px 4px 8px' } },
         h('button', {
@@ -7514,12 +9068,28 @@ const Inspector = {
     return out;
   },
   groupView(g, gr, ro) {
+    const memberSet = new Set(gr.nodeIds || []);
+    const boundary = g.edges.filter((e) => memberSet.has(e.source) !== memberSet.has(e.target));
+    const inbound = boundary.filter((e) => memberSet.has(e.target));
+    const outbound = boundary.filter((e) => memberSet.has(e.source));
+    const idx = FB.index(g);
+    const connList = boundary.length ? h('div', { class: 'inset' },
+      ...boundary.slice(0, 24).map((e) => {
+        const other = idx.nodes.get(memberSet.has(e.source) ? e.target : e.source);
+        return h('div', { class: 'conn-row', role: 'button', tabindex: '0', onclick: () => Canvas.reveal(other ? other.id : e.source) },
+          h('span', { class: 'dir' }, memberSet.has(e.source) ? '→' : '←'),
+          h('span', null, other ? other.label : '?'),
+          e.label ? h('span', { class: 'lbl' }, e.label) : null);
+      })
+    ) : null;
     return [this.head('group', gr.name, `Group of ${gr.nodeIds.length} block${gr.nodeIds.length === 1 ? '' : 's'}`),
+      boundary.length ? this.gh(`Boundary connections (${inbound.length} in, ${outbound.length} out)`) : null,
+      connList,
       h('div', { class: 'inset' }, this.row('Name', this.input('group-name', gr.name, (v) => this.edit('Rename group', (d) => { const x = d.groups.find((q) => q.id === gr.id); if (x && v.trim()) x.name = v.trim(); }), { ro }))),
       ...this.styleSection(gr.color, (v) => this.edit('Change group color', (d) => { const x = d.groups.find((q) => q.id === gr.id); if (v) x.color = v; else delete x.color; }), ro),
       h('div', { class: 'inset' }, this.row('Shadow', this.seg([['off', 'Off'], ['on', 'On']], gr.shadow ? 'on' : 'off', (v) => this.edit('Toggle group shadow', (d) => { const x = d.groups.find((q) => q.id === gr.id); if (v === 'on') x.shadow = true; else delete x.shadow; }), ro))),
       ro ? null : h('div', { style: { display: 'flex', gap: '6px', marginTop: '10px' } },
-        h('button', { class: 'btn primary', style: { flex: 1 }, onclick: () => { UI.sel.nodes = new Set(gr.nodeIds); const name = gr.name; Store.commit('Convert group to module', (d) => { d.groups = d.groups.filter((x) => x.id !== gr.id); FB.mut.createModule(d, gr.nodeIds, name); }); UI.sel.group = null; UI.sel.nodes.clear(); Canvas.render(); App.selectionChanged(); } }, 'Convert to module'),
+        h('button', { class: 'btn primary', style: { flex: 1 }, onclick: () => App.convertGroupToModule(gr.id) }, 'Convert to module'),
         h('button', { class: 'btn', onclick: () => { Store.commit('Ungroup', (d) => { d.groups = d.groups.filter((x) => x.id !== gr.id); }); UI.sel.group = null; App.selectionChanged(); } }, 'Ungroup')),
       (!ro && g.groups && g.groups.length > 1) ? h('div', { style: { marginTop: '8px' } },
         h('button', { class: 'btn', style: { width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }, onclick: () => App.convertAllGroupsToModules() }, iconEl('cube', 'sm'), `Convert all ${g.groups.length} groups to modules`)) : null,
@@ -7534,6 +9104,11 @@ const Inspector = {
     out.push(h('div', { class: 'inset stats' }, h('div', null, h('b', null, String(g.nodes.length - mods)), h('span', null, 'Blocks')), h('div', null, h('b', null, String(g.edges.length)), h('span', null, 'Connections')), h('div', null, h('b', null, String(mods)), h('span', null, 'Modules'))));
     out.push(this.gh('Layout'), h('div', { class: 'inset' },
       this.row('Direction', this.seg([['LR', 'Left→Right'], ['TB', 'Top↓Bottom']], ['LR', 'RL'].includes(g.board.direction) ? 'LR' : 'TB', (v) => Canvas.autoLayout(v), ro)),
+      this.row('Strategy', this.select('layout-alg', 'smart', [
+        ['smart', 'Smart Auto'], ['layered', 'Layered Flow'], ['tree', 'Compact Tree'],
+        ['radial', 'Radial'], ['swimlanes', 'Swimlanes'], ['modules', 'Module Overview'],
+        ['cluster', 'Clustered Network'], ['pack', 'Grid / Pack']
+      ], (v) => Canvas.autoLayout(null, { algorithm: v }), ro)),
       this.row('Arrows', this.seg([['curved', 'Curved'], ['straight', 'Adaptive straight']], (g.board && g.board.arrowStyle) || Settings.get('arrowStyle') || 'curved', (v) => App.setArrowStyle(v), ro))));
     const curFs = Number(Settings.get('canvasFontSize')) || 13;
     const fsIn = h('input', { type: 'range', min: '9', max: '48', step: '1', value: String(curFs), style: { flex: 1, accentColor: 'var(--accent)' } });
@@ -8483,6 +10058,25 @@ const Palette = {
       { label: 'Create group from selection', icon: 'group', kbd: `${MOD}G`, run: () => App.createGroup(), ok: live && UI.sel.nodes.size > 0 },
       { label: 'Convert all groups to modules', icon: 'cube', run: () => App.convertAllGroupsToModules(), ok: live && !!(Store.graph && Store.graph.groups && Store.graph.groups.length > 0) },
       { label: 'Auto layout', icon: 'layout', kbd: '⇧A', run: () => Canvas.autoLayout(), ok: live },
+      { label: 'Layout: Smart Auto', icon: 'layout', run: () => Canvas.autoLayout(null, { algorithm: 'smart' }), ok: live },
+      { label: 'Layout: Layered Flow', icon: 'layout', run: () => Canvas.autoLayout(null, { algorithm: 'layered' }), ok: live },
+      { label: 'Layout: Compact Tree', icon: 'layout', run: () => Canvas.autoLayout(null, { algorithm: 'tree' }), ok: live },
+      { label: 'Layout: Radial from selection', icon: 'layout', run: () => Canvas.autoLayout(null, { algorithm: 'radial' }), ok: live },
+      { label: 'Layout: Swimlanes by owner', icon: 'layout', run: () => Canvas.autoLayout(null, { algorithm: 'swimlanes', laneField: 'owner' }), ok: live },
+      { label: 'Layout: Module overview', icon: 'layout', run: () => Canvas.autoLayout(null, { algorithm: 'modules' }), ok: live },
+      { label: 'Layout: Clustered network', icon: 'layout', run: () => Canvas.autoLayout(null, { algorithm: 'cluster' }), ok: live },
+      { label: 'Layout: Grid / pack', icon: 'layout', run: () => Canvas.autoLayout(null, { algorithm: 'pack' }), ok: live },
+      { label: 'Cancel running layout', icon: 'x', run: () => Canvas.cancelLayout(), ok: live },
+      { label: 'Collapse all modules', icon: 'collapse', run: () => App.collapseAllModules(), ok: live },
+      { label: 'Expand this level', icon: 'expand', run: () => App.expandThisLevel(), ok: live },
+      { label: 'Focus this module', icon: 'fit', run: () => App.focusModule(), ok: true },
+      { label: 'Convert selected group to module', icon: 'cube', run: () => UI.sel.group && App.convertGroupToModule(UI.sel.group), ok: live && !!UI.sel.group },
+      { label: 'Stress demo: 200 branching', icon: 'wand', run: () => App.generateStress('branch', 200), ok: live },
+      { label: 'Stress: 2,000 chain', icon: 'wand', run: () => App.generateStress('chain', 2000), ok: live },
+      { label: 'Stress: 2,000 branching', icon: 'wand', run: () => App.generateStress('branch', 2000), ok: live },
+      { label: 'Stress: 5,000 mixed', icon: 'wand', run: () => App.generateStress('mixed', 5000), ok: live },
+      { label: 'Stress: 10,000 chain', icon: 'wand', run: () => App.generateStress('chain', 10000), ok: live },
+      { label: 'Stress: 10,000 modular', icon: 'wand', run: () => App.generateStress('modules', 10000), ok: live },
       { label: 'Toggle magnetic repulsion', icon: 'magnet', kbd: 'M', run: () => App.toggleMagnetic(), ok: true },
       { label: 'Declutter / Repel overlapping blocks', icon: 'magnet', kbd: '⇧M', run: () => Canvas.runMagneticRepulsion(), ok: live },
       { label: 'Scale selected blocks up', icon: 'scale', kbd: ']', run: () => App.scaleSelection(1.15), ok: live && UI.sel.nodes.size > 0 },
@@ -8970,6 +10564,8 @@ const Home = {
  * Reads Canvas.pos / Canvas.vm / Canvas.D after every Canvas.render().
  * Libraries (three.js r149, Anime.js v4.5.0) load lazily on first use:
  * the 2D path gains 0 KB. Z comes from FB.depth and is never written to GraphIR.
+ * 2D viewport culling / hybrid canvas work is not applied here — a successful
+ * 2D 10k benchmark does not establish 3D performance. Keep this path lazy.
  * ==========================================================================*/
 const View3D = {
   on: false, busy: false, ready: false, mode: 'layers', motion: true, reduce: false,
