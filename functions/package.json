@@ -2,7 +2,13 @@
   "name": "flowblocks-functions",
   "private": true,
   "type": "module",
-  "engines": { "node": "22" },
+  "engines": {
+    "node": "22"
+  },
   "main": "index.js",
-  "dependencies": { "firebase-admin": "^13.0.0", "firebase-functions": "^6.0.0" }
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0",
+    "razorpay": "^2.9.8"
+  }
 }

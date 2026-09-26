@@ -1,16 +1,19 @@
 import { onRequest } from 'firebase-functions/v2/https';
+import { defineSecret } from 'firebase-functions/params';
 import crypto from 'node:crypto';
+
+const RAZORPAY_WEBHOOK_SECRET = defineSecret('RAZORPAY_WEBHOOK_SECRET');
 
 /**
  * Webhook endpoint for external payment notifications (e.g. Razorpay payment.captured, subscription.charged).
  */
-export const razorpayWebhook = onRequest({ region: 'us-central1', cors: false }, async (req, res) => {
+export const razorpayWebhook = onRequest({ region: 'us-central1', cors: false, secrets: [RAZORPAY_WEBHOOK_SECRET] }, async (req, res) => {
   if (req.method !== 'POST') {
     res.status(405).send('Method Not Allowed');
     return;
   }
 
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  const webhookSecret = RAZORPAY_WEBHOOK_SECRET.value();
   const signature = req.headers['x-razorpay-signature'];
 
   if (!webhookSecret) {
