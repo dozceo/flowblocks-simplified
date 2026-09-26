@@ -7,3 +7,7 @@ Desktop.ini
 .verify_tmp.js
 *.tmp
 *.log
+node_modules/
+dist/
+.env
+.env.local
