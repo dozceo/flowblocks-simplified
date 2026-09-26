@@ -178,6 +178,7 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
   color: var(--label-2); cursor: default; white-space: nowrap; padding: 0 8px; transition: color var(--t-fast), background var(--t-fast), box-shadow var(--t-fast);
 }
 .seg button:hover { color: var(--label); }
+.seg button:disabled { opacity: 0.35; pointer-events: none; }
 .seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--surface); color: var(--label); box-shadow: 0 0 0 0.5px rgba(0,0,0,0.06), 0 1px 3px rgba(0,0,0,0.10); }
 
 .kbd { font-family: var(--font); font-size: 11px; color: var(--label-3); padding: 1px 5px; border-radius: 4px; background: var(--fill-2); }
@@ -278,6 +279,8 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
 .mm-status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex: none; }
 .mm-status.err .dot { background: var(--red); }
 .mm-status.partial .dot { background: var(--orange); }
+.mm-scope { flex: none; }
+.mm-scope button { height: 20px; padding: 0 6px; font-size: 10.5px; }
 .mm-editor { position: relative; flex: 1; min-height: 240px; border-radius: var(--r-md); background: var(--surface); box-shadow: 0 0 0 0.5px var(--sep); overflow: hidden; display: flex; }
 .mm-gutter { width: 36px; flex: none; padding: 10px 0; text-align: right; font-family: var(--mono); font-size: 12px; line-height: 19px; color: var(--label-4); background: var(--fill-3); overflow: hidden; user-select: none; }
 .mm-gutter div { padding-right: 8px; height: 19px; position: relative; }
@@ -311,7 +314,7 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
 @keyframes ctxOut { from { opacity: 0; filter: blur(2px); scale: 1.08; } to { opacity: 1; filter: none; scale: 1; } }
 .edges-svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .edges-svg .e-hit { stroke: transparent; stroke-width: 14; fill: none; pointer-events: stroke; cursor: default; }
-.edges-svg .e-path { stroke: var(--edge); stroke-width: 1.5; fill: none; transition: stroke var(--t-fast); }
+.edges-svg .e-path { stroke: var(--e-color, var(--edge)); stroke-width: 1.5; fill: none; transition: stroke var(--t-fast); }
 .edges-svg g.e:hover .e-path { stroke: var(--edge-strong); }
 .edges-svg g.e.sel .e-path { stroke: var(--accent); stroke-width: 2; }
 .edges-svg g.e.dotted .e-path { stroke-dasharray: 4 4; }
@@ -344,8 +347,8 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
   gap: calc(var(--canvas-blk-gap, 3px) * var(--node-scale, 1));
   padding: calc(var(--canvas-blk-pad-y, 10px) * var(--node-scale, 1)) calc(var(--canvas-blk-pad-x, 14px) * var(--node-scale, 1));
   border-radius: calc(var(--canvas-blk-radius, 12px) * var(--node-scale, 1));
-  background: var(--surface); box-shadow: var(--block-shadow);
-  cursor: default; transition: box-shadow var(--t-fast) var(--ease), opacity var(--t-med);
+  background: var(--blk-fill, var(--surface)); box-shadow: var(--block-shadow);
+  cursor: default; transition: box-shadow var(--t-fast) var(--ease), background var(--t-fast) var(--ease), opacity var(--t-med);
   contain: layout style;
   backface-visibility: hidden;
   --node-scale: 1;
@@ -431,6 +434,7 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
 .blk-meta .st i { width: calc(6px * var(--node-scale, 1)); height: calc(6px * var(--node-scale, 1)); border-radius: 50%; display: inline-block; background: var(--label-4); }
 .st-planned i { background: var(--label-4) !important; } .st-progress i { background: var(--orange) !important; } .st-done i { background: var(--green) !important; } .st-blocked i { background: var(--red) !important; }
 .blk-meta .tag { padding: 0 calc(5px * var(--node-scale, 1)); border-radius: 4px; background: var(--fill-2); font-size: calc(10.5px * var(--node-scale, 1)); }
+.blk-meta .ext-link { padding: 0 calc(5px * var(--node-scale, 1)); border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-size: calc(10.5px * var(--node-scale, 1)); }
 .blk-badges { position: absolute; top: calc(var(--canvas-badge-top, -7px) * var(--node-scale, 1)); right: 8px; display: flex; gap: 3px; }
 .blk-badges span { height: calc(var(--canvas-badge-h, 14px) * var(--node-scale, 1)); min-width: calc(var(--canvas-badge-h, 14px) * var(--node-scale, 1)); padding: 0 4px; border-radius: calc(var(--canvas-badge-radius, 7px) * var(--node-scale, 1)); font-size: calc(var(--canvas-badge-size, 9.5px) * var(--node-scale, 1)); font-weight: 700; line-height: calc(var(--canvas-badge-h, 14px) * var(--node-scale, 1)); text-align: center; color: #fff; box-shadow: 0 0 0 1.5px var(--canvas); }
 .b-note { background: #A28A00; } .b-decision { background: var(--indigo); } .b-assumption { background: var(--orange); } .b-risk { background: var(--red); }
@@ -577,8 +581,9 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
 .stage.z-capsule .blk.module::before, .stage.z-capsule .blk.module::after { border-radius: 999px; }
 
 /* frames: groups + expanded modules */
-.frame { position: absolute; border-radius: 18px; background: var(--fill-3); box-shadow: inset 0 0 0 1px var(--sep); pointer-events: none; transition: opacity var(--t-med); }
+.frame { position: absolute; border-radius: 18px; background: var(--frame-fill, var(--fill-3)); box-shadow: inset 0 0 0 1px var(--frame-ring, var(--sep)); pointer-events: none; transition: opacity var(--t-med); }
 .frame.module { background: color-mix(in srgb, var(--accent) 4%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent); }
+.frame.group.shadow { box-shadow: inset 0 0 0 1px var(--frame-ring, var(--sep)), 0 10px 28px rgba(0,0,0,0.16); }
 .frame-head { position: absolute; left: 10px; top: 8px; display: flex; align-items: center; gap: 6px; pointer-events: auto; cursor: grab; padding: 2px 8px 2px 6px; border-radius: 7px; font-size: var(--canvas-frame-size, 12px); font-weight: 600; color: var(--label-2); }
 .frame-head:hover { background: var(--fill-2); color: var(--label); }
 .frame.module .frame-head { color: var(--accent); }
@@ -683,6 +688,14 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
 .chip button { border: 0; background: transparent; width: 16px; height: 16px; border-radius: 8px; display: grid; place-items: center; color: var(--label-3); padding: 0; }
 .chip button:hover { background: var(--fill); color: var(--label); }
 .chips input { border: 0; background: transparent; outline: none; min-width: 60px; flex: 1; height: 22px; font-size: 12px; }
+.swatch { width: 22px; height: 22px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--sep); padding: 0; display: grid; place-items: center; color: var(--label-3); flex: none; }
+.swatch:hover { box-shadow: inset 0 0 0 1px var(--sep-strong); }
+.swatch.sel { box-shadow: 0 0 0 2px var(--accent-ring), inset 0 0 0 1px var(--sep); }
+.swatch-custom { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border: 0; border-radius: 999px; padding: 0; background: transparent; box-shadow: inset 0 0 0 1px var(--sep); cursor: pointer; flex: none; }
+.swatch-custom::-webkit-color-swatch-wrapper { padding: 2px; }
+.swatch-custom::-webkit-color-swatch { border: 0; border-radius: 999px; }
+.swatch-custom::-moz-color-swatch { border: 0; border-radius: 999px; }
+.drop-target { outline: 2px dashed var(--accent); outline-offset: -4px; background: var(--accent-soft); border-radius: var(--r-md); }
 .conn-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-top: 0.5px solid var(--sep); font-size: 12.5px; cursor: default; }
 .conn-row:first-child { border-top: 0; }
 .conn-row:hover { background: var(--fill-3); }
@@ -791,6 +804,9 @@ select.field { appearance: none; padding-right: 26px; background-image: url("dat
 .ai-msg.proposal { background: var(--fill-3); border: 0.5px solid var(--sep); }
 .ai-msg .mem-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; color: var(--accent); background: var(--accent-soft); padding: 1px 6px; border-radius: 8px; margin-top: 4px; }
 .ai-msg .mem-badge svg { width: 10px; height: 10px; }
+.cite-chip { display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); vertical-align: -3px; margin: 0 1px; padding: 0; }
+.cite-chip:hover { background: var(--accent); color: #fff; }
+.cite-chip svg { width: 10px; height: 10px; }
 .ai-thread-empty { text-align: center; color: var(--label-3); font-size: 12.5px; padding: 24px 16px; }
 
 /* Sidebar chat tab */
@@ -937,7 +953,18 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.18); animation: fadeIn 160ms var(
 .v3d-hud .seg kbd { font: 500 10.5px/1 var(--mono); color: var(--label-3); border: 0.5px solid var(--sep-strong); border-radius: 4px; padding: 1px 4px; }
 .v3d-actions { display: flex; align-items: center; gap: 1px; padding: 2px; }
 .v3d-actions .icon-btn.on { color: var(--accent); }
+.v3d-tour { display: flex; align-items: center; gap: 6px; padding: 4px 10px; background: var(--material); box-shadow: 0 0 0 0.5px var(--sep); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 10px; }
+.v3d-tour .icon-btn.on { color: var(--accent); }
+.v3d-tour-lbl { font-size: 11px; color: var(--label-3); white-space: nowrap; min-width: 62px; }
+.v3d-tour input[type="range"] { width: 90px; accent-color: var(--accent); }
+.v3d-tour input[type="range"]:disabled { opacity: .4; }
 .v3d-info { position: absolute; left: 12px; top: 12px; z-index: 7; width: min(300px, calc(100% - 24px)); padding: 12px 14px; border-radius: 12px; background: var(--material); box-shadow: 0 0 0 0.5px var(--sep); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); font-size: 12.5px; line-height: 1.45; }
+.v3d-prefs { position: absolute; top: 52px; right: 12px; z-index: 7; width: min(230px, calc(100% - 24px)); padding: 12px 14px; border-radius: 12px; background: var(--material); box-shadow: 0 0 0 0.5px var(--sep); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); font-size: 12px; display: flex; flex-direction: column; gap: 10px; }
+.v3d-prefs.hidden { display: none; }
+.v3d-prefs label { display: flex; flex-direction: column; gap: 4px; }
+.v3d-pref-lbl { display: flex; justify-content: space-between; color: var(--label-2); }
+.v3d-pref-val { font-variant-numeric: tabular-nums; color: var(--label-3); }
+.v3d-prefs input[type="range"] { width: 100%; accent-color: var(--accent); }
 .v3d-info h3 { margin: 0 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--label-3); display: flex; justify-content: space-between; gap: 8px; }
 .v3d-info h3 span { font-family: var(--mono); letter-spacing: 0; text-transform: none; font-weight: 500; }
 .v3d-info p { margin: 0; color: var(--label); }
@@ -980,6 +1007,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.18); animation: fadeIn 160ms var(
         <button class="icon-btn tb-btn" id="btn-layout" title="Auto layout" aria-haspopup="menu"><svg class="i" viewBox="0 0 20 20"><path d="M3.5 4.5h5v4h-5zM11.5 11.5h5v4h-5zM11.5 4.5h5v4h-5zM8.5 6.5h3M14 8.5v3"/></svg><span class="lbl">Layout</span></button>
         <button class="icon-btn tb-btn on" id="btn-magnet" title="Magnetic Repulsion (M)"><svg class="i" viewBox="0 0 20 20"><path d="M4 4v6a6 6 0 0 0 12 0V4h-3v6a3 3 0 0 1-6 0V4H4Zm0 0h3M13 4h3"/></svg><span class="lbl">Magnet</span></button>
         <button class="icon-btn tb-btn" id="btn-edit-mode" title="Toggle Edit / Resize Mode (E)"><svg class="i" viewBox="0 0 20 20"><path d="M4 4h4v2H6v2H4V4Zm12 0h-4v2h2v2h2V4ZM4 16h4v-2H6v-2H4v4Zm12 0h-4v-2h2v-2h2v4Z"/></svg><span class="lbl">Edit Size</span></button>
+        <button class="icon-btn tb-btn" id="btn-groups-to-modules" title="Convert all groups to modules" aria-label="Convert all groups to modules" disabled><svg class="i" viewBox="0 0 20 20"><path d="M3 4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4ZM13 7l3.5 2v4L13 15l-3.5-2V9L13 7ZM13 11v4M9.5 9l3.5 2 3.5-2"/></svg><span class="lbl">Groups → Modules</span></button>
         <button class="icon-btn tb-btn" id="btn-3d" title="3D view (D)" aria-pressed="false"><svg class="i" viewBox="0 0 20 20"><path d="M10 2.8 16.5 6.5v7L10 17.2 3.5 13.5v-7L10 2.8ZM3.5 6.5 10 10.2l6.5-3.7M10 10.2v7"/></svg><span class="lbl">3D</span></button>
         <button class="icon-btn tb-btn" id="btn-export" title="Import and export" aria-haspopup="menu"><svg class="i" viewBox="0 0 20 20"><path d="M10 12.5V3M6.5 6.5 10 3l3.5 3.5M5.5 9.5h-1a1 1 0 0 0-1 1v5.5a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-5.5a1 1 0 0 0-1-1h-1"/></svg><span class="lbl">Export</span></button>
       </div>
@@ -998,6 +1026,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.18); animation: fadeIn 160ms var(
           <button role="tab" data-tab="mermaid">Mermaid</button>
           <button role="tab" data-tab="modules">Modules</button>
           <button role="tab" data-tab="versions">Versions</button>
+          <button role="tab" data-tab="memory">Memory</button>
           <button role="tab" data-tab="chat">Chat</button>
         </div>
         <div class="side-body" id="side-body">
@@ -1005,6 +1034,10 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.18); animation: fadeIn 160ms var(
           <div id="mm-pane" class="mm-wrap hidden">
             <div class="mm-bar">
               <div class="mm-status" id="mm-status" role="status"><span class="dot"></span><span>In sync with the canvas</span></div>
+              <div class="seg mm-scope" id="mm-scope" role="group" aria-label="Mermaid edit scope">
+                <button type="button" data-scope="module" aria-pressed="false">This module</button>
+                <button type="button" data-scope="project" aria-pressed="false">Whole project</button>
+              </div>
               <button class="icon-btn" id="mm-copy" title="Copy Mermaid" aria-label="Copy Mermaid"><svg class="i sm" viewBox="0 0 20 20"><path d="M7.5 7.5h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1ZM4.5 12.5h-.5a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5h8a.5.5 0 0 1 .5.5v.5"/></svg></button>
             </div>
             <div class="mm-editor">
@@ -1120,18 +1153,52 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.18); animation: fadeIn 160ms var(
 'use strict';
 
 /** @typedef {'rect'|'round'|'stadium'|'subroutine'|'cylinder'|'circle'|'dcircle'|'diamond'|'hexagon'|'parallelogram'|'parallelogram_alt'|'trapezoid'|'trapezoid_alt'|'asymmetric'} Shape */
-/** @typedef {{id:string, mermaidId:string, label:string, shape:Shape, type:string, status:string, description:string, tags:string[], owner:string, x:number, y:number, scale?:number, parent:(string|null), classes:string[], style:string, moduleRef?:string}} FBNode */
-/** @typedef {{id:string, source:string, target:string, label:string, relationshipType:string, description:string, stroke:'solid'|'dotted'|'thick'|'invisible', head:'arrow'|'none'|'circle'|'cross', bidir:boolean, arrowStyle?:'auto'|'curved'|'straight'}} FBEdge */
-/** @typedef {{id:string, name:string, mermaidId:string, nodeIds:string[], parentGroupId:(string|null), parent:(string|null)}} FBGroup */
-/** @typedef {{id:string, nodeId:string, name:string, collapsed:boolean, masterModuleId:(string|null), linked:boolean, moduleVersion:number, sourceModuleId:(string|null)}} FBModule */
+/** @typedef {{id:string, mermaidId:string, label:string, shape:Shape, type:string, status:string, description:string, tags:string[], owner:string, x:number, y:number, scale?:number, parent:(string|null), classes:string[], style:string, moduleRef?:string, fillColor?:string, statusChangedAt?:number}} FBNode */
+/** @typedef {{id:string, source:string, target:string, label:string, relationshipType:string, description:string, stroke:'solid'|'dotted'|'thick'|'invisible', head:'arrow'|'none'|'circle'|'cross', bidir:boolean, arrowStyle?:'auto'|'curved'|'straight', colorOverride?:string}} FBEdge */
+/** @typedef {{id:string, name:string, mermaidId:string, nodeIds:string[], parentGroupId:(string|null), parent:(string|null), color?:string, shadow?:boolean}} FBGroup */
+/** @typedef {{id:string, nodeId:string, name:string, collapsed:boolean, masterModuleId:(string|null), linked:boolean, moduleVersion:number, sourceModuleId:(string|null), locked?:boolean}} FBModule */
 /** @typedef {{id:string, kind:'note'|'decision'|'assumption'|'risk', title:string, body:string, targetType:'node'|'edge'|'module'|'version'|'project', targetId:(string|null), createdVersion:string, createdAt:number}} FBNote */
-/** @typedef {{project:{id:string,name:string,createdAt:number,updatedAt:number}, board:{direction:string, arrowStyle?:'curved'|'straight'}, nodes:FBNode[], edges:FBEdge[], groups:FBGroup[], modules:FBModule[], notes:FBNote[], metadata:{classDefs:Object<string,string>, unsupported:string[], schema:number}}} GraphIR */
+/** @typedef {{project:{id:string,name:string,createdAt:number,updatedAt:number}, board:{direction:string, arrowStyle?:'curved'|'straight'}, nodes:FBNode[], edges:FBEdge[], groups:FBGroup[], modules:FBModule[], notes:FBNote[], metadata:{classDefs:Object<string,string>, unsupported:string[], schema:number, layerColors?:Object<string,string>, view3dPrefs?:{gap?:number,particleSpeed?:number,plateOpacity?:number,lighting?:'soft'|'dramatic'}, tourOrder?:string[]}}} GraphIR */
 
 const FB = {};
 
 /* ---------- ids & utils ---------- */
 FB.uid = (p) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-FB.clone = (o) => JSON.parse(JSON.stringify(o));
+/** Fast, data-only clone for GraphIR. Structured cloning avoids allocating a
+ * second JSON string for every normal canvas edit on large systems. */
+FB.clone = (o) => {
+  if (typeof structuredClone === 'function') return structuredClone(o);
+  return JSON.parse(JSON.stringify(o));
+};
+
+/** Run a draft through a lazy proxy and report whether a mutation actually
+ * happened. Store.commit uses this to skip expensive whole-graph string
+ * comparisons after edits. The returned draft remains a normal GraphIR value. */
+FB.trackMutation = (root, onChange) => {
+  const cached = new WeakMap();
+  const rawByProxy = new WeakMap();
+  const objectLike = (v) => v && typeof v === 'object';
+  const unwrap = (v) => rawByProxy.get(v) || v;
+  const wrap = (target) => {
+    if (!objectLike(target)) return target;
+    const hit = cached.get(target); if (hit) return hit;
+    const proxy = new Proxy(target, {
+      get(obj, key, receiver) { return wrap(Reflect.get(obj, key, receiver)); },
+      set(obj, key, value, receiver) {
+        const next = unwrap(value);
+        if (obj[key] !== next) onChange();
+        return Reflect.set(obj, key, next, receiver);
+      },
+      deleteProperty(obj, key) {
+        if (Object.prototype.hasOwnProperty.call(obj, key)) onChange();
+        return Reflect.deleteProperty(obj, key);
+      }
+    });
+    cached.set(target, proxy); rawByProxy.set(proxy, target);
+    return proxy;
+  };
+  return { draft: wrap(root), unwrap };
+};
 FB.now = () => Date.now();
 FB.clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 FB.log = (level, msg, data) => {
@@ -1145,7 +1212,7 @@ FB.emptyGraph = (name) => ({
   project: { id: FB.uid('prj'), name: name || 'Untitled system', createdAt: FB.now(), updatedAt: FB.now() },
   board: { direction: 'LR', arrowStyle: 'curved' },
   nodes: [], edges: [], groups: [], modules: [], notes: [],
-  metadata: { classDefs: {}, unsupported: [], schema: 1 }
+  metadata: { classDefs: {}, unsupported: [], schema: 2 }
 });
 
 /** @returns {FBNode} */
@@ -1636,6 +1703,19 @@ function encodeLabel(label) {
   const t = String(label == null ? '' : label).replace(/"/g, '#quot;').replace(/\n/g, '<br/>');
   return `"${t}"`;
 }
+/** Given a line index whose trimmed text starts with `subgraph`, returns the line index of its
+ * matching `end` (tracking nested subgraph/end pairs). Pure text scan — no GraphIR involved.
+ * Shared by the Mermaid panel's per-module scope clipping and its fold/collapse gutter. */
+FB.matchSubgraphEnd = (lines, startLine) => {
+  let depth = 0;
+  for (let i = startLine; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (/^subgraph\b/.test(t)) depth++;
+    else if (/^end\b/.test(t)) { depth--; if (depth === 0) return i; }
+  }
+  return lines.length - 1;
+};
+
 FB.serialize = (g) => {
   const gg = FB.clone(g);
   FB.ensureMermaidIds(gg);
@@ -1787,6 +1867,41 @@ FB.reconcile = (current, parsed) => {
   return next;
 };
 
+/**
+ * Reconcile leaves brand-new nodes (no matching mermaidId in the current
+ * graph) at x:NaN, y:NaN. Nothing downstream lays those out before render,
+ * so NaN collapses to the canvas origin and every new node from a big paste
+ * stacks on top of the existing, already-positioned content — visually
+ * "misplacing" whatever modules were already on the canvas. Grid the stray
+ * nodes into fresh, non-overlapping space instead (top-level nodes go below
+ * the current bounding box; nodes nested in a module/group are gridded
+ * relative to their own parent so they don't pile on their siblings).
+ */
+FB.placeNewNodes = (g) => {
+  const isStray = (n) => !Number.isFinite(n.x) || !Number.isFinite(n.y);
+  const topPlaced = g.nodes.filter((n) => !n.parent && !isStray(n));
+  const topStray = g.nodes.filter((n) => !n.parent && isStray(n));
+  if (topStray.length) {
+    const maxY = topPlaced.length ? Math.max(...topPlaced.map((n) => n.y)) : 0;
+    const minX = topPlaced.length ? Math.min(...topPlaced.map((n) => n.x)) : 0;
+    const startY = maxY + 160;
+    const cols = Math.max(1, Math.ceil(Math.sqrt(topStray.length)));
+    topStray.forEach((n, i) => { n.x = minX + (i % cols) * 220; n.y = startY + Math.floor(i / cols) * 140; });
+  }
+  const byParent = new Map();
+  for (const n of g.nodes) {
+    if (n.parent && isStray(n)) {
+      if (!byParent.has(n.parent)) byParent.set(n.parent, []);
+      byParent.get(n.parent).push(n);
+    }
+  }
+  for (const list of byParent.values()) {
+    const cols = Math.max(1, Math.ceil(Math.sqrt(list.length)));
+    list.forEach((n, i) => { n.x = (i % cols) * 200; n.y = Math.floor(i / cols) * 120; });
+  }
+  return g;
+};
+
 /* ============================================================================
  * CONTEXT — which nodes are visible when viewing module `ctx` (null = root)
  * Collapsed modules show as one block. Expanded modules show children inline.
@@ -1867,6 +1982,22 @@ FB.modulePath = (g, moduleId) => {
   const path = []; let m = idx.modules.get(moduleId); let guard = 0;
   while (m && guard++ < 64) { path.unshift(m); const mn = idx.nodes.get(m.nodeId); m = mn && mn.parent ? idx.modules.get(mn.parent) : null; }
   return path;
+};
+
+/** True when nodeId is a locked module, or is (recursively) inside one — FBModule.locked
+ * blocks its children from being moved or resized even with Edit Mode on. */
+FB.isNodeLocked = (g, nodeId) => {
+  const idx = FB.index(g);
+  let n = idx.nodes.get(nodeId); let guard = 0;
+  while (n && guard++ < 64) {
+    const mod = idx.moduleByNode.get(n.id);
+    if (mod && mod.locked) return true;
+    if (!n.parent) return false;
+    const pmod = idx.modules.get(n.parent);
+    if (!pmod) return false;
+    n = idx.nodes.get(pmod.nodeId);
+  }
+  return false;
 };
 
 FB.moduleIO = (g, moduleId) => {
@@ -1968,6 +2099,34 @@ FB.mut = {
     g.groups.push(gr);
     g.groups = g.groups.filter((x) => x.nodeIds.length || g.groups.some((y) => y.parentGroupId === x.id));
     return gr;
+  },
+  convertAllGroupsToModules(g) {
+    if (!g || !g.groups || !g.groups.length) return [];
+    const getDepth = (gr) => {
+      let d = 0; let cur = gr; const seen = new Set();
+      while (cur && cur.parentGroupId && !seen.has(cur.parentGroupId)) {
+        seen.add(cur.parentGroupId);
+        cur = g.groups.find((x) => x.id === cur.parentGroupId);
+        if (cur) d++;
+      }
+      return d;
+    };
+    const sorted = [...g.groups].sort((a, b) => getDepth(b) - getDepth(a));
+    const createdModules = [];
+    for (const gr of sorted) {
+      if (!gr.nodeIds || !gr.nodeIds.length) continue;
+      g.groups = g.groups.filter((x) => x.id !== gr.id);
+      const mod = FB.mut.createModule(g, gr.nodeIds, gr.name || 'Module');
+      if (mod) {
+        createdModules.push(mod);
+        if (gr.parentGroupId) {
+          const p = g.groups.find((x) => x.id === gr.parentGroupId);
+          if (p && !p.nodeIds.includes(mod.nodeId)) p.nodeIds.push(mod.nodeId);
+        }
+      }
+    }
+    g.groups = [];
+    return createdModules;
   },
   moveToModule(g, nodeId, moduleId) {
     const idx = FB.index(g);
@@ -2567,6 +2726,21 @@ FB.fuzzy = (query, text) => {
   return score - t.length * 0.05;
 };
 
+/** Fuzzy-search every node in the project (ignores module/context scoping by design —
+ * reused by Palette and by Inspector's cross-module "Link elsewhere" search). */
+FB.searchNodes = (g, q, limit) => {
+  if (!q || !g) return [];
+  const idx = FB.index(g);
+  const res = [];
+  for (const n of g.nodes) {
+    const isMod = idx.moduleByNode.has(n.id);
+    const s = Math.max(FB.fuzzy(q, n.label), FB.fuzzy(q, n.description) * 0.5, FB.fuzzy(q, (n.tags || []).join(' ')) * 0.8, FB.fuzzy(q, n.type) * 0.5);
+    if (s > 0) res.push({ s, node: n, isMod, sub: n.parent ? FB.modulePath(g, n.parent).map((m) => m.name).join(' / ') : (n.tags || []).join(', ') });
+  }
+  res.sort((a, b) => b.s - a.s);
+  return typeof limit === 'number' ? res.slice(0, limit) : res;
+};
+
 /* ---------- templates ---------- */
 FB.TEMPLATES = [
   { id: 'software', name: 'Software architecture', blurb: 'Clients, gateway, services and data stores', mermaid: `flowchart LR
@@ -2685,6 +2859,8 @@ const ICONS = {
   gear: 'M10 12.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6ZM16.2 11.6l1.3 1-1.6 2.8-1.6-.5a6 6 0 0 1-1.6.9L12.4 17H9.2l-.3-1.7a6 6 0 0 1-1.6-.9l-1.6.5-1.6-2.8 1.3-1a6 6 0 0 1 0-1.9l-1.3-1 1.6-2.8 1.6.5a6 6 0 0 1 1.6-.9L9.2 3.3h3.2l.3 1.7a6 6 0 0 1 1.6.9l1.6-.5 1.6 2.8-1.3 1a6 6 0 0 1 0 1.9Z',
   search: 'M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM13.5 13.5 17 17',
   plus: 'M10 4v12M4 10h12',
+  play: 'M6 4.5 15.5 10 6 15.5Z',
+  pause: 'M7 4.5v11M13 4.5v11',
   sparkle: 'M10 2.5c.6 3.7 2.3 5.4 6 6-3.7.6-5.4 2.3-6 6-.6-3.7-2.3-5.4-6-6 3.7-.6 5.4-2.3 6-6ZM15.5 13.5c.3 1.4.9 2 2.3 2.3-1.4.3-2 .9-2.3 2.3-.3-1.4-.9-2-2.3-2.3 1.4-.3 2-.9 2.3-2.3Z',
   note: 'M5 3.5h10a1 1 0 0 1 1 1v7.5L12 16.5H5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1ZM12 16.5V12h4M7 7.5h6M7 10.5h3.5',
   duplicate: 'M7.5 7.5h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1ZM4.5 12.5h-.5a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5h8a.5.5 0 0 1 .5.5v.5',
@@ -2977,6 +3153,323 @@ const MemoryStore = {
 };
 
 /* ============================================================================
+ * MEMORY SYSTEM — open-format, local-first notes/images/links/PDFs attached to
+ * nodes/edges/modules/groups/the project. Entirely separate from GraphIR/Store:
+ * deleting every memory item can never touch or corrupt the graph. Storage sits
+ * behind an adapter interface (get/put/delete/list) so a Firebase-backed adapter
+ * can be swapped in later with zero call-site changes elsewhere in the app.
+ * ==========================================================================*/
+const MEMORY_COLLECTIONS = ['manifest', 'blobs', 'chunks', 'summaries'];
+/** IndexedDB implementation of the storage adapter, modeled on DB (line ~2910) but
+ * generalized across several object stores instead of one. Falls back to an
+ * in-memory Map per collection, same non-persistent-but-functional fallback as DB. */
+const IndexedDBMemoryAdapter = {
+  _db: null, _mem: new Map(), _ok: true,
+  async open() {
+    if (this._db || !this._ok) return this._db;
+    this._db = await new Promise((resolve) => {
+      try {
+        const req = indexedDB.open('flowblocks-memory', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          for (const name of MEMORY_COLLECTIONS) {
+            if (db.objectStoreNames.contains(name)) continue;
+            const store = db.createObjectStore(name, { keyPath: 'id' });
+            if (name === 'manifest') { store.createIndex('targetId', 'targetId'); store.createIndex('targetType', 'targetType'); }
+            if (name === 'chunks') store.createIndex('memoryId', 'memoryId');
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => { FB.log('WARN', 'memdb_open_failed', { err: String(req.error) }); resolve(null); };
+      } catch (err) { FB.log('WARN', 'memdb_unavailable', { err: String(err) }); resolve(null); }
+    });
+    if (!this._db) this._ok = false;
+    return this._db;
+  },
+  async tx(collection, mode, fn) {
+    const db = await this.open();
+    if (!db) return fn(null);
+    return new Promise((resolve, reject) => {
+      const t = db.transaction(collection, mode); const store = t.objectStore(collection);
+      let result; Promise.resolve(fn(store)).then((r) => { result = r; });
+      t.oncomplete = () => resolve(result); t.onerror = () => reject(t.error); t.onabort = () => reject(t.error);
+    });
+  },
+  req(r) { return new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  _memColl(collection) { if (!this._mem.has(collection)) this._mem.set(collection, new Map()); return this._mem.get(collection); },
+  async get(collection, id) { return this.tx(collection, 'readonly', (s) => s ? this.req(s.get(id)) : this._memColl(collection).get(id)); },
+  async put(collection, record) { return this.tx(collection, 'readwrite', (s) => { if (s) s.put(record); else this._memColl(collection).set(record.id, record); }); },
+  async delete(collection, id) { return this.tx(collection, 'readwrite', (s) => { if (s) s.delete(id); else this._memColl(collection).delete(id); }); },
+  async list(collection, opts) {
+    const o = opts || {};
+    let items;
+    if (this._db) {
+      if (collection === 'manifest' && o.targetId) items = await this.tx(collection, 'readonly', (s) => this.req(s.index('targetId').getAll(o.targetId)));
+      else if (collection === 'chunks' && o.memoryId) items = await this.tx(collection, 'readonly', (s) => this.req(s.index('memoryId').getAll(o.memoryId)));
+      else items = await this.tx(collection, 'readonly', (s) => this.req(s.getAll()));
+    } else {
+      items = [...this._memColl(collection).values()];
+      if (o.targetId) items = items.filter((x) => x.targetId === o.targetId);
+      if (o.memoryId) items = items.filter((x) => x.memoryId === o.memoryId);
+    }
+    if (o.targetType) items = items.filter((x) => x.targetType === o.targetType);
+    if (o.kind) items = items.filter((x) => x.kind === o.kind);
+    if (o.tag) items = items.filter((x) => (x.tags || []).includes(o.tag));
+    return items;
+  },
+};
+
+/** Local-first embeddings (transformers.js, all-MiniLM, quantized) for RAG's similarity search.
+ * ESM CDN import is dynamic — it only runs (and only costs bytes) the first time RAG is actually
+ * used, same "0 KB on the core path until first use" philosophy as View3D.load() for Three.js. */
+const Embeddings = {
+  CDN: 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2',
+  MODEL: 'Xenova/all-MiniLM-L6-v2',
+  _pipe: null, _loading: null,
+  async load() {
+    if (this._pipe) return this._pipe;
+    if (!this._loading) {
+      this._loading = (async () => {
+        const mod = await import(/* webpackIgnore: true */ this.CDN);
+        mod.env.allowLocalModels = false;
+        this._pipe = await mod.pipeline('feature-extraction', this.MODEL, { quantized: true });
+        return this._pipe;
+      })().catch((err) => { this._loading = null; throw err; });
+    }
+    return this._loading;
+  },
+  async embed(text) {
+    const pipe = await this.load();
+    const out = await pipe(String(text || '').slice(0, 2000), { pooling: 'mean', normalize: true });
+    return Array.from(out.data);
+  },
+  /** Vectors are L2-normalized (normalize:true), so a plain dot product equals cosine similarity. */
+  cosine(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; },
+};
+
+/** High-level memory API. All UI/RAG/CAG code goes through this, never the adapter directly. */
+const Memory = {
+  adapter: IndexedDBMemoryAdapter,
+  ICONS: { text: 'note', link: 'share', image: 'doc', pdf: 'doc' },
+  /** A note anywhere can start or stop mentioning any node's label, so Inspector's per-node
+   * backlink cache (keyed by the node being *viewed*, not the note being edited) has no way to
+   * know which entries a given write invalidates — every memory mutation clears all of it. */
+  _bustMentionCache() { if (typeof Inspector !== 'undefined') Inspector._mentionCache = null; },
+  async list(targetType, targetId) { return this.adapter.list('manifest', { targetType, targetId }); },
+  async listAll() { return this.adapter.list('manifest', {}); },
+  async get(memoryId) { return this.adapter.get('manifest', memoryId); },
+  /** body: markdown/plain text. Stored as YAML-frontmatter + body in the manifest record itself
+   * (kept in one record for text notes — small, human-readable, no separate blob needed). */
+  async addText(targetType, targetId, title, body, tags) {
+    const now = Date.now();
+    const rec = { id: FB.uid('mem'), targetType, targetId, kind: 'text', title: (title || 'Untitled note').slice(0, 140), body: String(body || '').slice(0, 20000), tags: tags || [], createdAt: now, updatedAt: now };
+    await this.adapter.put('manifest', rec);
+    this.indexForRag(rec.id).catch((err) => FB.log('WARN', 'rag_index_failed', { err: String(err) }));
+    this._bustMentionCache();
+    return rec;
+  },
+  async addLink(targetType, targetId, title, url, tags) {
+    const now = Date.now();
+    const rec = { id: FB.uid('mem'), targetType, targetId, kind: 'link', title: (title || url).slice(0, 140), url: String(url || ''), tags: tags || [], createdAt: now, updatedAt: now };
+    await this.adapter.put('manifest', rec);
+    this.indexForRag(rec.id).catch((err) => FB.log('WARN', 'rag_index_failed', { err: String(err) }));
+    this._bustMentionCache();
+    return rec;
+  },
+  /** blob: an image/PDF File/Blob, stored raw in the `blobs` collection, referenced by memoryId. */
+  async addBlob(targetType, targetId, kind, title, blob, tags) {
+    const now = Date.now();
+    const rec = { id: FB.uid('mem'), targetType, targetId, kind, title: (title || blob.name || kind).slice(0, 140), mime: blob.type || '', size: blob.size || 0, tags: tags || [], createdAt: now, updatedAt: now };
+    await this.adapter.put('manifest', rec);
+    await this.adapter.put('blobs', { id: rec.id, blob });
+    this._bustMentionCache();
+    return rec;
+  },
+  async getBlob(memoryId) { const r = await this.adapter.get('blobs', memoryId); return r ? r.blob : null; },
+  async update(memoryId, patch) {
+    const rec = await this.adapter.get('manifest', memoryId); if (!rec) return null;
+    Object.assign(rec, patch, { updatedAt: Date.now() });
+    await this.adapter.put('manifest', rec);
+    this.indexForRag(rec.id).catch((err) => FB.log('WARN', 'rag_index_failed', { err: String(err) }));
+    this._bustMentionCache();
+    return rec;
+  },
+  async remove(memoryId) {
+    await this.adapter.delete('manifest', memoryId);
+    await this.adapter.delete('blobs', memoryId).catch(() => {});
+    const chunks = await this.adapter.list('chunks', { memoryId });
+    for (const c of chunks) await this.adapter.delete('chunks', c.id);
+    this._bustMentionCache();
+  },
+  /** Keyword search across titles/bodies — human-facing entry point (Memory sidebar tab's search
+   * box), separate from the AI's own retrieval call in searchSimilar(). */
+  async search(query) {
+    const q = String(query || '').trim();
+    const items = await this.listAll();
+    if (!q) return [];
+    return items.map((it) => ({ item: it, s: Math.max(FB.fuzzy(q, it.title), FB.fuzzy(q, it.body || '') * 0.5, FB.fuzzy(q, (it.tags || []).join(' ')) * 0.7) }))
+      .filter((x) => x.s > 0).sort((a, b) => b.s - a.s).map((x) => x.item);
+  },
+
+  /* ---------- RAG: chunk on add/edit, embed locally, retrieve by cosine similarity ---------- */
+  chunkText(text) {
+    const paras = String(text || '').split(/\n{2,}|\n(?=#{1,6}\s)/).map((p) => p.trim()).filter(Boolean);
+    const chunks = [];
+    for (const p of paras) { if (p.length <= 800) chunks.push(p); else for (let i = 0; i < p.length; i += 700) chunks.push(p.slice(i, i + 800)); }
+    return chunks.length ? chunks : (text || '').trim() ? [text.trim().slice(0, 800)] : [];
+  },
+  async indexForRag(memoryId) {
+    const rec = await this.adapter.get('manifest', memoryId); if (!rec) return;
+    const text = rec.kind === 'text' ? `${rec.title}\n\n${rec.body || ''}` : rec.kind === 'link' ? rec.title : ''; // image/pdf text extraction not wired up yet
+    const old = await this.adapter.list('chunks', { memoryId }); for (const c of old) await this.adapter.delete('chunks', c.id);
+    const chunks = this.chunkText(text);
+    for (let i = 0; i < chunks.length; i++) {
+      const vector = await Embeddings.embed(chunks[i]);
+      await this.adapter.put('chunks', { id: `${memoryId}_${i}`, memoryId, targetType: rec.targetType, targetId: rec.targetId, text: chunks[i], vector });
+    }
+  },
+  /** opts.targetIds scopes retrieval to a set of node ids (selection/module/whole-system,
+   * matching AI.context()'s own scoping precedence) — omit for an unscoped project-wide search.
+   * Also the basis for human-facing "semantic search": the Memory sidebar tab's search box can
+   * call this directly instead of (or alongside) the keyword search() above. */
+  async searchSimilar(query, opts) {
+    const o = opts || {};
+    const q = String(query || '').trim(); if (!q) return [];
+    let vector; try { vector = await Embeddings.embed(q); } catch (err) { FB.log('WARN', 'rag_query_failed', { err: String(err) }); return []; }
+    let chunks = await this.adapter.list('chunks', {});
+    if (o.targetIds) { const set = new Set(o.targetIds); chunks = chunks.filter((c) => set.has(c.targetId)); }
+    return chunks.map((c) => ({ memoryId: c.memoryId, targetId: c.targetId, text: c.text, s: Embeddings.cosine(vector, c.vector) }))
+      .sort((a, b) => b.s - a.s).slice(0, o.k || 5);
+  },
+
+  /** Bidirectional backlinks: any text note that writes [[Node Label]] or [[nodeId]] anywhere in
+   * its body counts as "mentioning" that node, even if the note is attached to something else. */
+  async findMentions(nodeId) {
+    const g = Store.graph; const node = g && g.nodes.find((n) => n.id === nodeId);
+    if (!node) return [];
+    const items = await this.listAll();
+    const label = node.label.toLowerCase();
+    const out = [];
+    for (const it of items) {
+      if (it.kind !== 'text' || !it.body || it.targetId === nodeId) continue;
+      const re = /\[\[([^\]]+)\]\]/g; let m;
+      while ((m = re.exec(it.body))) { const ref = m[1].trim(); if (ref === nodeId || ref.toLowerCase() === label) { out.push(it); break; } }
+    }
+    return out;
+  },
+
+  /** Extra #8, first half: paste a URL, fetch it, and save a text summary alongside the plain
+   * link (which is always saved regardless, so there's still a reference if fetching fails).
+   * Most cross-origin sites block this via CORS with no server proxy available in a static
+   * client-only app — that failure is expected and handled, not a bug when it happens. */
+  async ingestUrl(targetType, targetId, url) {
+    await this.addLink(targetType, targetId, url, url);
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const html = await res.text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const title = (doc.querySelector('title') && doc.querySelector('title').textContent) || url;
+      const text = (doc.body ? doc.body.innerText : '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      if (!text) throw new Error('No readable text on that page.');
+      let summary = text.slice(0, 1200);
+      if (typeof Gemini !== 'undefined' && Gemini.ready) {
+        try {
+          const out = await Gemini.generate({ system: 'Summarize this web page in 3-5 sentences for use as reference material. No preamble, no markdown.', prompt: text.slice(0, 6000), temperature: 0.3 });
+          if (out && out.trim()) summary = out.trim();
+        } catch (err) { FB.log('WARN', 'url_summarize_failed', { err: String(err) }); }
+      }
+      await this.addText(targetType, targetId, title.slice(0, 140), summary, ['from-url']);
+      return { ok: true };
+    } catch (err) {
+      FB.log('WARN', 'url_ingest_failed', { err: String(err) });
+      return { ok: false, error: String(err && err.message || err) };
+    }
+  },
+
+  /** Extra #8, second half: drag a folder (or a multi-file selection) onto a Memory section and
+   * import each file as its own memory item, typed by MIME. Inspector.collectDroppedFiles()
+   * handles the drag/drop + recursive-folder plumbing and hands this a plain array of Files. */
+  async bulkImportFiles(targetType, targetId, files) {
+    let count = 0;
+    for (const f of files) {
+      try {
+        if (f.type.startsWith('image/')) { await this.addBlob(targetType, targetId, 'image', f.name, f); count++; }
+        else if (f.type === 'application/pdf') { await this.addBlob(targetType, targetId, 'pdf', f.name, f); count++; }
+        else if (f.type.startsWith('text/') || /\.(md|txt|json|csv)$/i.test(f.name)) { const text = await f.text(); await this.addText(targetType, targetId, f.name, text.slice(0, 20000)); count++; }
+      } catch (err) { FB.log('WARN', 'bulk_import_failed', { file: f.name, err: String(err) }); }
+    }
+    return count;
+  },
+
+  /* ---------- versioning: snapshot/restore tied to Store's own graph versions (extra #3) ---------- */
+  /** Memory items whose target belongs to this graph (nodes/edges/groups cover node+module targets
+   * too, since a module's memory is keyed by its node id like everything else — see memorySection). */
+  async snapshotForProject(graph) {
+    const targetIds = new Set([...graph.nodes.map((n) => n.id), ...graph.edges.map((e) => e.id), ...graph.groups.map((g) => g.id)]);
+    const all = await this.listAll();
+    return FB.clone(all.filter((it) => targetIds.has(it.targetId) || it.targetType === 'project'));
+  },
+  /** Overwrites current memory to match a snapshot exactly: restores/updates every item it
+   * contains and removes anything added since. Never called automatically — always confirmed. */
+  async restoreSnapshot(items) {
+    const current = await this.listAll();
+    const snapIds = new Set(items.map((x) => x.id));
+    for (const it of items) await this.adapter.put('manifest', it);
+    for (const it of current) if (!snapIds.has(it.id)) await this.remove(it.id);
+  },
+
+  /* ---------- CAG: whole-scope summaries, loaded wholesale (no retrieval) into AI prompts ---------- */
+  async getSummary(scopeKey) { return this.adapter.get('summaries', scopeKey); },
+  /** A summary is stale once the graph has changed since it was written. Cheap: reuses the
+   * project.updatedAt timestamp Store.commit already bumps on every change — no new tracking. */
+  async isSummaryStale(scopeKey) {
+    const s = await this.getSummary(scopeKey);
+    if (!s) return true;
+    return !Store.graph || Store.graph.project.updatedAt > s.updatedAt;
+  },
+  /** Local, no-API-key heuristic — always available, used both as the default generator and as
+   * the fallback when Gemini isn't configured or the call fails. */
+  heuristicSummary(scopeKey) {
+    const g = Store.graph; if (!g) return '';
+    const moduleId = scopeKey.startsWith('module-') ? scopeKey.slice(7) : null;
+    const idx = FB.index(g);
+    const ids = moduleId ? g.nodes.filter((n) => FB.isDescendantOf(g, n.id, moduleId)).map((n) => n.id) : g.nodes.map((n) => n.id);
+    const set = new Set(ids);
+    const nodes = ids.map((id) => idx.nodes.get(id)).filter(Boolean);
+    const types = [...new Set(nodes.map((n) => n.type).filter(Boolean))];
+    const statuses = nodes.reduce((m, n) => { if (n.status) m[n.status] = (m[n.status] || 0) + 1; return m; }, {});
+    const edgeCount = g.edges.filter((e) => set.has(e.source) && set.has(e.target)).length;
+    const name = moduleId ? (g.modules.find((m) => m.id === moduleId) || {}).name || 'Module' : g.project.name;
+    const parts = [`${name}: ${nodes.length} block${nodes.length === 1 ? '' : 's'}, ${edgeCount} connection${edgeCount === 1 ? '' : 's'}.`];
+    if (types.length) parts.push(`Types: ${types.slice(0, 6).join(', ')}.`);
+    const statusBits = Object.entries(statuses).map(([k, v]) => `${v} ${k}`); if (statusBits.length) parts.push(`Status: ${statusBits.join(', ')}.`);
+    return parts.join(' ');
+  },
+  /** Prefers a Gemini-written summary when a key is configured, falls back to the heuristic
+   * otherwise (or if the call fails) — CAG never blocks on AI being unavailable. */
+  async refreshSummary(scopeKey) {
+    let text = this.heuristicSummary(scopeKey);
+    if (typeof Gemini !== 'undefined' && Gemini.ready) {
+      try {
+        const g = Store.graph; const moduleId = scopeKey.startsWith('module-') ? scopeKey.slice(7) : null;
+        const ids = moduleId ? g.nodes.filter((n) => FB.isDescendantOf(g, n.id, moduleId)).map((n) => n.id) : g.nodes.map((n) => n.id).slice(0, 300);
+        const idx = FB.index(g); const set = new Set(ids);
+        const brief = { blocks: ids.map((id) => { const n = idx.nodes.get(id); return { label: n.label, type: n.type || undefined, status: n.status || undefined }; }), connections: g.edges.filter((e) => set.has(e.source) && set.has(e.target)).length };
+        const out = await Gemini.generate({ system: 'Summarize this system or module in 2-3 tight sentences for another AI to use as background context. No preamble.', prompt: JSON.stringify(brief), temperature: 0.3 });
+        if (out && out.trim()) text = out.trim();
+      } catch (err) { FB.log('WARN', 'cag_gemini_failed', { err: String(err) }); }
+    }
+    return this.adapter.put('summaries', { id: scopeKey, text, updatedAt: Date.now() });
+  },
+  /** Fire-and-forget: refresh in the background if stale, without making the caller wait. */
+  refreshSummaryIfStale(scopeKey) {
+    if (!scopeKey) return;
+    this.isSummaryStale(scopeKey).then((stale) => { if (stale) this.refreshSummary(scopeKey).catch(() => {}); });
+  },
+};
+
+/* ============================================================================
  * GEMINI ADAPTER
  * PRODUCTION INTEGRATION POINT: replace `_endpoint` + headers with a call to
  * your backend proxy (Frontend → POST /api/ai → Gemini) so the key never
@@ -3085,15 +3578,16 @@ const Gemini = new GeminiAdapter();
  * STORE — one GraphIR, two histories (undo stack + saved versions)
  * ==========================================================================*/
 const Store = {
-  graph: null, versions: [], headVersionId: null, viewports: {},
+  graph: null, versions: [], headVersionId: null, viewports: {}, memoryVersions: [],
   undo: [], redo: [], txBase: null, listeners: new Set(), dirty: false,
   load(rec) {
     this.graph = rec.graph; this.versions = rec.versions || []; this.headVersionId = rec.headVersionId || null; this.viewports = rec.viewports || {};
+    this.memoryVersions = rec.memoryVersions || [];
     this.undo = []; this.redo = []; this.txBase = null;
     if (typeof Canvas !== 'undefined' && Canvas.edgeRoutes) Canvas.edgeRoutes.clear();
     this.emit({ kind: 'load' });
   },
-  record() { return { id: this.graph.project.id, name: this.graph.project.name, updatedAt: this.graph.project.updatedAt, graph: this.graph, versions: this.versions, headVersionId: this.headVersionId, viewports: this.viewports }; },
+  record() { return { id: this.graph.project.id, name: this.graph.project.name, updatedAt: this.graph.project.updatedAt, graph: this.graph, versions: this.versions, headVersionId: this.headVersionId, viewports: this.viewports, memoryVersions: this.memoryVersions }; },
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); },
   emit(evt) { for (const fn of this.listeners) { try { fn(evt); } catch (err) { FB.log('ERROR', 'listener_failed', { err: String(err && err.stack || err) }); } } },
   /** Mutate the graph with an undoable entry. fn receives the live graph. */
@@ -3110,6 +3604,15 @@ const Store = {
     this.emit(Object.assign({ kind: 'change', label }, meta || {}));
     this.persist();
     return result;
+  },
+  /** Merge into graph.metadata without pushing an undo entry — for frequent, low-stakes
+   * preference writes (3D lighting/opacity sliders, layer/style color pickers). */
+  patchMetadata(fn) {
+    if (!this.graph) return;
+    fn(this.graph.metadata);
+    this.graph.project.updatedAt = Date.now();
+    this.emit({ kind: 'change', label: 'Preferences' });
+    this.persist();
   },
   /** Begin a continuous interaction (drag, tween) — graph is mutated in place, one undo entry on end. */
   begin() { if (!this.txBase) this.txBase = JSON.stringify(this.graph); },
@@ -3144,6 +3647,15 @@ const Store = {
     const autos = this.versions.filter((x) => x.auto);
     if (autos.length > 25) { const drop = new Set(autos.slice(0, autos.length - 25).map((x) => x.id)); this.versions = this.versions.filter((x) => !drop.has(x.id)); }
     this.emit({ kind: 'versions' }); this.persist();
+    // Memory snapshot is separate from GraphIR and taken asynchronously — the version itself
+    // (and everything that depends on it) never waits on the memory DB.
+    if (typeof Memory !== 'undefined') {
+      Memory.snapshotForProject(snap).then((items) => {
+        this.memoryVersions.push({ versionId: v.id, items, timestamp: v.timestamp });
+        if (this.memoryVersions.length > 200) this.memoryVersions.shift();
+        this.persist();
+      }).catch((err) => FB.log('WARN', 'memory_version_snapshot_failed', { err: String(err) }));
+    }
     return v;
   },
   nextVersionName() {
@@ -3390,6 +3902,14 @@ const Canvas = {
     const annCount = new Map();
     for (const nt of g.notes) if (nt.targetId) { const c = annCount.get(nt.targetId) || { note: 0, decision: 0, assumption: 0, risk: 0 }; c[nt.kind]++; annCount.set(nt.targetId, c); }
     const kidCount = new Map(g.modules.map((m) => [m.nodeId, g.nodes.filter((n) => n.parent === m.id).length]));
+    // edges whose other endpoint isn't reachable from the current context at all (a different, unrelated module)
+    const externalByNode = new Map();
+    for (const e of g.edges) {
+      const rs = vm.rep.get(e.source), rt = vm.rep.get(e.target);
+      if (rs && !rt) { if (!externalByNode.has(rs)) externalByNode.set(rs, []); externalByNode.get(rs).push({ edgeId: e.id, otherId: e.target }); }
+      else if (rt && !rs) { if (!externalByNode.has(rt)) externalByNode.set(rt, []); externalByNode.get(rt).push({ edgeId: e.id, otherId: e.source }); }
+    }
+    this.externalByNode = externalByNode;
     // positions
     this.pos.clear();
     for (const id of vm.visible) {
@@ -3398,7 +3918,7 @@ const Canvas = {
       const o = this.offsetOf(g, idx, n.parent);
       this.pos.set(id, { x: (n.x || 0) + o.x, y: (n.y || 0) + o.y, w: s.w, h: s.h, hasMeta: s.hasMeta });
     }
-    this.renderNodes(g, idx, vm, D.status, annCount, kidCount);
+    this.renderNodes(g, idx, vm, D.status, annCount, kidCount, externalByNode);
     this.renderFrames(g, idx, vm);
     this.renderEdges(g, idx, vm, D.status);
     this.renderPorts(g, idx, vm);
@@ -3406,7 +3926,7 @@ const Canvas = {
     if (typeof View3D !== 'undefined' && View3D.on) View3D.onRender();
   },
 
-  renderNodes(g, idx, vm, status, annCount, kidCount) {
+  renderNodes(g, idx, vm, status, annCount, kidCount, externalByNode) {
     const seen = new Set();
     const stagger = this.staggerNext; this.staggerNext = false;
     const order = stagger ? [...vm.visible].sort((a, b) => this.pos.get(a).x - this.pos.get(b).x) : null;
@@ -3415,8 +3935,9 @@ const Canvas = {
       const n = idx.nodes.get(id); const p = this.pos.get(id); const mod = idx.moduleByNode.get(id);
       const st = status.get(id) || '';
       const ann = annCount.get(id);
+      const ext = externalByNode && externalByNode.get(id);
       const scale = (typeof n.scale === 'number' && n.scale > 0) ? FB.clamp(n.scale, 0.4, 3.0) : 1.0;
-      const sig = JSON.stringify([n.label, n.shape, n.type, n.status, n.tags, n.align, n.valign, ann, mod ? [kidCount.get(id), mod.collapsed] : 0, st, p.w, p.h, scale]);
+      const sig = JSON.stringify([n.label, n.shape, n.type, n.status, n.tags, n.align, n.valign, ann, mod ? [kidCount.get(id), mod.collapsed] : 0, st, p.w, p.h, scale, ext ? ext.length : 0]);
       let el = this.els.get(id);
       if (!el) {
         el = h('div', { class: 'blk', 'data-id': id, tabindex: '0', role: 'button' });
@@ -3445,6 +3966,7 @@ const Canvas = {
         if (n.status) { const cls = { planned: 'st-planned', 'in progress': 'st-progress', done: 'st-done', blocked: 'st-blocked' }[n.status] || ''; meta.push(`<span class="st ${cls}"><i></i>${esc(n.status)}</span>`); }
         if (n.type && !mod) meta.push(`<span>${esc(n.type)}</span>`);
         (n.tags || []).slice(0, 2).forEach((t) => meta.push(`<span class="tag">${esc(t)}</span>`));
+        if (ext && ext.length) meta.push(`<span class="ext-link" title="${ext.length} connection${ext.length === 1 ? '' : 's'} to other modules">↗ ${ext.length} external</span>`);
         const badges = ann ? ['note', 'decision', 'assumption', 'risk'].filter((k) => ann[k]).map((k) => `<span class="b-${k}" title="${ann[k]} ${k}${ann[k] > 1 ? 's' : ''}">${ann[k]}</span>`).join('') : '';
         el.innerHTML =
           (st ? `<span class="diff-tag">${st === 'added' ? 'New' : st === 'removed' ? 'Removed' : 'Changed'}</span>` : '') +
@@ -3464,6 +3986,7 @@ const Canvas = {
         el.setAttribute('aria-label', `${mod ? 'Module' : 'Block'} ${n.label}${n.type ? `, ${n.type}` : ''}`);
       }
       el.style.setProperty('--node-scale', scale);
+      if (n.fillColor) el.style.setProperty('--blk-fill', n.fillColor); else el.style.removeProperty('--blk-fill');
       el.style.width = p.w + 'px'; el.style.height = p.h + 'px';
       el.style.transform = `translate3d(${p.x - p.w / 2}px, ${p.y - p.h / 2}px, 0)`;
       el.classList.toggle('sel', UI.sel.nodes.has(id));
@@ -3502,7 +4025,7 @@ const Canvas = {
       const ids = gr.nodeIds.filter((id) => this.pos.has(id));
       const kids = g.groups.filter((x) => x.parentGroupId === gr.id).flatMap((x) => x.nodeIds).filter((id) => this.pos.has(id));
       const r = bbox([...ids, ...kids], 22, 22);
-      if (r) rects.push({ key: 'g:' + gr.id, kind: 'group', id: gr.id, name: gr.name, rect: r });
+      if (r) rects.push({ key: 'g:' + gr.id, kind: 'group', id: gr.id, name: gr.name, rect: r, color: gr.color, shadow: !!gr.shadow });
     }
     return rects;
   },
@@ -3527,6 +4050,9 @@ const Canvas = {
       }
       Object.assign(el.style, { transform: `translate3d(${f.rect.x}px, ${f.rect.y}px, 0)`, width: f.rect.w + 'px', height: f.rect.h + 'px' });
       el.classList.toggle('sel', UI.sel.group === f.id);
+      el.classList.toggle('shadow', !!f.shadow);
+      if (f.color) { el.style.setProperty('--frame-fill', `color-mix(in srgb, ${f.color} 14%, transparent)`); el.style.setProperty('--frame-ring', `color-mix(in srgb, ${f.color} 45%, transparent)`); }
+      else { el.style.removeProperty('--frame-fill'); el.style.removeProperty('--frame-ring'); }
     }
     for (const [k, el] of this.frameEls) if (!seen.has(k)) { el.remove(); this.frameEls.delete(k); }
   },
@@ -4093,6 +4619,7 @@ const Canvas = {
       if (head) path.setAttribute('marker-end', head); else path.removeAttribute('marker-end');
       if (e.bidir && e.head === 'arrow') path.setAttribute('marker-start', `url(#m-arrow-${mk})`); else path.removeAttribute('marker-start');
       el.setAttribute('class', `e ${e.stroke}${de.aggregated ? ' agg' : ''}${st ? ' ' + st : ''}${selected ? ' sel' : ''}${UI.highlight.size && !(UI.highlight.has(de.source) && UI.highlight.has(de.target)) ? ' dim' : ''}`);
+      if (e.colorOverride) el.style.setProperty('--e-color', e.colorOverride); else el.style.removeProperty('--e-color');
       if (this.pendingDraw.has(de.edgeId)) {
         this.pendingDraw.delete(de.edgeId);
         try { const len = path.getTotalLength(); path.style.setProperty('--len', len); path.classList.remove('draw'); void path.getBBox(); path.classList.add('draw'); setTimeout(() => path.classList.remove('draw'), 420); } catch (_) { /* hidden */ }
@@ -4602,6 +5129,7 @@ const Canvas = {
       const g = Store.graph; const idx = FB.index(g);
       const n = idx.nodes.get(id);
       const p = this.pos.get(id);
+      if (n && p && FB.isNodeLocked(g, id)) { Toast.show('This block is inside a locked module.'); return; }
       if (n && p) {
         if (!UI.sel.nodes.has(id)) this.select([id], false);
         const connectedEdges = (this.vm && this.vm.edges) ? this.vm.edges.filter((ed) => ed.source === id || ed.target === id) : [];
@@ -4638,6 +5166,7 @@ const Canvas = {
       if (additive) { this.select([id], true); this.gesture = { kind: 'none' }; return; }
       if (!UI.sel.nodes.has(id)) this.select([id], false);
       if (this.readonly) { this.gesture = { kind: 'none' }; return; }
+      if (FB.isNodeLocked(Store.graph, id)) { this.gesture = { kind: 'none' }; Toast.show('This block is inside a locked module.'); return; }
       const g = Store.graph; const idx = FB.index(g);
       const movers = [...UI.sel.nodes].map((nid) => idx.nodes.get(nid)).filter(Boolean);
       const moverIds = new Set(movers.map((m) => m.id));
@@ -4671,6 +5200,7 @@ const Canvas = {
       else { const gr = g.groups.find((x) => x.id === id); movers = gr.nodeIds.map((nid) => idx.nodes.get(nid)).filter(Boolean); }
       this.render(); App.selectionChanged();
       if (this.readonly) return;
+      if (kind === 'm' && FB.isNodeLocked(g, id)) { Toast.show('This module is locked.'); return; }
       const moverIds = new Set(movers.map((m) => m.id));
       const moverEls = movers.map((m) => this.els.get(m.id)).filter(Boolean);
       const connectedEdges = (this.vm && this.vm.edges) ? this.vm.edges.filter((ed) => moverIds.has(ed.source) || moverIds.has(ed.target)) : [];
@@ -5719,7 +6249,17 @@ const App = {
       if (evt.source !== 'drag' && evt.source !== 'inspector') this.refreshPanels(); else this.refreshPanelsSoon();
       if (evt.source === 'inspector') this.refreshSidebarSoon();
       MM.highlightSelection();
+      this.updateGroupsToModulesBtn();
     }
+  },
+  updateGroupsToModulesBtn() {
+    const btn = $('#btn-groups-to-modules');
+    if (!btn) return;
+    const gc = (Store.graph && Store.graph.groups) ? Store.graph.groups.length : 0;
+    btn.disabled = gc === 0;
+    btn.title = gc > 0 ? `Convert all ${gc} group${gc === 1 ? '' : 's'} to module${gc === 1 ? '' : 's'}` : 'Convert all groups to modules (no groups)';
+    const lbl = btn.querySelector('.lbl');
+    if (lbl) lbl.textContent = gc > 0 ? `Groups → Modules (${gc})` : 'Groups → Modules';
   },
   setSaveState(s) { const el = $('#save-state'); if (el) el.textContent = s; },
   refreshPanels() { this.renderSidebar(); Inspector.render(); AI.renderContext(); },
@@ -5895,6 +6435,26 @@ const App = {
     const v = await Sheets.prompt('Rename group', gr.name, 'Group name');
     if (v) Store.commit('Rename group', (g) => { const x = g.groups.find((k) => k.id === id); if (x) x.name = v; });
   },
+  convertAllGroupsToModules() {
+    if (!this.guardLive()) return;
+    const g = Store.graph;
+    if (!g || !g.groups || !g.groups.length) {
+      Toast.show('No groups in this system to convert.', 'warn');
+      return;
+    }
+    const count = g.groups.length;
+    Canvas.ensurePositions(g);
+    let created = [];
+    Store.commit(`Convert ${count} group${count === 1 ? '' : 's'} to module${count === 1 ? '' : 's'}`, (d) => {
+      created = FB.mut.convertAllGroupsToModules(d);
+    });
+    UI.sel.group = null;
+    UI.sel.nodes.clear();
+    Canvas.render();
+    this.selectionChanged();
+    const actual = created.length || count;
+    Toast.show(`Converted ${actual} group${actual === 1 ? '' : 's'} to module${actual === 1 ? '' : 's'}.`, 'ok');
+  },
   setCollapsed(moduleId, collapsed) {
     if (!this.guardLive()) return;
     Store.commit(collapsed ? 'Collapse module' : 'Expand module', (g) => { const m = g.modules.find((x) => x.id === moduleId); if (m) m.collapsed = collapsed; });
@@ -5930,7 +6490,7 @@ const App = {
     if (!A || !B) return;
     if (UI.mode.kind === 'proposal') AI.reject();
     const u = Canvas.unionOf(A.graph, B.graph);
-    UI.mode = { kind: 'compare', aName: A.name, bName: B.name, a: A.graph, b: B.graph, union: u.union, status: u.status, diff: u.diff, summary: FB.diffSummary(A.graph, B.graph, u.diff) };
+    UI.mode = { kind: 'compare', aName: A.name, bName: B.name, aRef, bRef, a: A.graph, b: B.graph, union: u.union, status: u.status, diff: u.diff, summary: FB.diffSummary(A.graph, B.graph, u.diff) };
     UI.ctx = null; UI.sel.nodes.clear(); UI.sel.edges.clear();
     Canvas.render(); Canvas.fit(true); this.refreshPanels();
   },
@@ -5954,7 +6514,16 @@ const App = {
       el = h('div', { class: 'mode-banner', role: 'status' },
         h('div', { class: 'mb-text' }, `Previewing ${m.version.name} `, h('span', null, m.version.auto ? '(automatic snapshot)' : timeAgo(m.version.timestamp))),
         h('button', { class: 'btn', onclick: () => this.startCompare(m.version.id, 'current') }, 'Compare with current'),
-        h('button', { class: 'btn primary', onclick: () => { const v = m.version; this.exitMode(); Store.restoreVersion(v); Toast.show(`Restored ${v.name}. Your previous state was saved as an automatic snapshot.`, 'ok'); } }, 'Restore'),
+        h('button', {
+          class: 'btn primary', onclick: () => {
+            const v = m.version; this.exitMode(); Store.restoreVersion(v);
+            Toast.show(`Restored ${v.name}. Your previous state was saved as an automatic snapshot.`, 'ok');
+            const mv = Store.memoryVersions.find((x) => x.versionId === v.id);
+            if (mv && confirm(`This version also has a memory snapshot from ${timeAgo(mv.timestamp)} (${mv.items.length} item${mv.items.length === 1 ? '' : 's'}). Restore memory (notes, links, images, PDFs) to match? This cannot be undone.`)) {
+              Memory.restoreSnapshot(mv.items).then(() => Toast.show('Memory restored to match this version.', 'ok'));
+            }
+          }
+        }, 'Restore'),
         h('button', { class: 'btn', onclick: () => this.exitMode() }, 'Cancel'));
     } else if (m.kind === 'compare') {
       el = h('div', { class: 'mode-banner', role: 'status' }, h('div', { class: 'mb-text' }, `${m.aName} `, h('span', null, 'to'), ` ${m.bName}`), legend, h('button', { class: 'btn primary', onclick: () => this.exitMode() }, 'Done'));
@@ -6049,7 +6618,51 @@ const App = {
     if (tab === 'structure') dyn.append(...this.structureView());
     if (tab === 'modules') dyn.append(...this.modulesView());
     if (tab === 'versions') dyn.append(...this.versionsView());
+    if (tab === 'memory') dyn.append(...this.memoryTabView());
     if (tab === 'chat') dyn.append(this.chatView());
+  },
+  memTabQuery: '', memTabCache: null, memTabSemantic: false,
+  memoryTabView() {
+    if (this.memTabCache === null) {
+      this.memTabCache = 'loading';
+      const q = this.memTabQuery.trim();
+      const run = !q ? Memory.listAll()
+        : this.memTabSemantic ? Memory.searchSimilar(q, { k: 12 }).then((hits) => Promise.all(hits.map((h2) => Memory.get(h2.memoryId)))).then((items) => items.filter(Boolean))
+        : Memory.search(q);
+      run.then((items) => {
+        this.memTabCache = items.slice().sort((a, b) => b.updatedAt - a.updatedAt);
+        if (this.sideTab === 'memory') this.renderSidebar();
+      });
+    }
+    const filter = h('div', { class: 'side-filter' }, iconEl('search', 'sm'), h('input', {
+      class: 'field', type: 'search', placeholder: 'Search all memory…', value: this.memTabQuery, 'aria-label': 'Search memory',
+      oninput: (e) => { this.memTabQuery = e.target.value; this.memTabCache = null; this.renderSidebar(); }
+    }));
+    const semanticToggle = h('label', { class: 'check', style: { margin: '4px 12px 0', fontSize: '11.5px' } },
+      h('input', { type: 'checkbox', checked: this.memTabSemantic, onchange: (e) => { this.memTabSemantic = e.target.checked; this.memTabCache = null; this.renderSidebar(); } }),
+      h('span', null, 'Semantic search', h('span', { class: 'help' }, ' — meaning-based, slower on first use (loads a local model)')));
+    const items = Array.isArray(this.memTabCache) ? this.memTabCache : [];
+    const scopeKey = (typeof AI !== 'undefined' && AI.context) ? AI.context().scopeKey : null;
+    const refreshBtn = h('button', {
+      class: 'btn plain', type: 'button', style: { height: '22px', fontSize: '11px' }, disabled: !scopeKey,
+      title: scopeKey ? 'Regenerate the AI summary Ask/Plan/Build use for the current scope' : 'Select a module or go to the project root first',
+      onclick: () => { refreshBtn.disabled = true; refreshBtn.textContent = 'Refreshing…'; Memory.refreshSummary(scopeKey).then(() => { Toast.show('Brain summary refreshed.', 'ok'); this.renderSidebar(); }); }
+    }, 'Refresh brain');
+    const head = h('div', { class: 'side-head', style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' } },
+      h('h3', null, this.memTabCache === 'loading' ? 'Project memory' : `${items.length} memory item${items.length === 1 ? '' : 's'}`), refreshBtn);
+    const list = h('ul', { class: 'tree', role: 'list' });
+    if (this.memTabCache === 'loading') list.append(h('li', { class: 'empty-hint' }, 'Loading…'));
+    else if (!items.length) list.append(h('li', { class: 'empty-hint' }, this.memTabQuery.trim() ? 'No matches.' : 'No memory saved yet. Attach notes, links, images or PDFs from any block’s Inspector panel.'));
+    for (const it of items) {
+      list.append(h('li', { role: 'listitem' }, h('div', { class: 'row', onclick: () => this.revealMemoryTarget(it) },
+        h('span', { class: 'row-glyph', html: icon(Memory.ICONS[it.kind] || 'note', 'sm') }),
+        h('span', { class: 'name' }, it.title), h('span', { class: 'muted' }, it.kind))));
+    }
+    return [filter, semanticToggle, head, list];
+  },
+  revealMemoryTarget(it) {
+    if (it.targetType === 'node' || it.targetType === 'module') { if (Store.graph.nodes.some((n) => n.id === it.targetId)) Canvas.reveal(it.targetId); }
+    else if (it.targetType === 'group') { const gr = Store.graph.groups.find((x) => x.id === it.targetId); if (gr) { UI.sel.nodes.clear(); UI.sel.group = gr.id; Canvas.render(); this.selectionChanged(); } }
   },
   chatView() {
     const wrap = h('div', { class: 'side-chat' });
@@ -6122,6 +6735,16 @@ const App = {
   modulesView() {
     const g = Store.graph; const idx = FB.index(g);
     const out = [h('div', { class: 'side-head' }, h('h3', null, 'Modules'), h('button', { class: 'btn plain', disabled: UI.sel.nodes.size === 0 || UI.mode.kind !== 'live', onclick: () => this.createModule() }, 'Create from selection'))];
+    if (g.groups && g.groups.length > 0) {
+      out.push(h('div', { style: { padding: '4px 4px 8px' } },
+        h('button', {
+          class: 'btn primary block',
+          style: { width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' },
+          disabled: UI.mode.kind !== 'live',
+          onclick: () => this.convertAllGroupsToModules()
+        }, iconEl('cube', 'sm'), `Convert all ${g.groups.length} group${g.groups.length === 1 ? '' : 's'} to module${g.groups.length === 1 ? '' : 's'}`)
+      ));
+    }
     if (!g.modules.length) { out.push(h('div', { class: 'empty-hint' }, 'Select several blocks and choose Create module to package them into one reusable unit. Double-click a module to open it.')); return out; }
     const card = h('div', { class: 'list-card' });
     for (const m of g.modules) {
@@ -6174,6 +6797,7 @@ const App = {
  * ==========================================================================*/
 const MM = {
   lineMap: null, lastText: '', errors: [], partial: [],
+  scope: 'project', lastCtx: undefined, clip: null,
   init() {
     this.ta = $('#mm-text'); this.gutter = $('#mm-gutter'); this.back = $('#mm-back');
     this.ta.addEventListener('input', () => { this.renderGutter(); this.setStatus('pending'); this.parseSoon(); });
@@ -6187,29 +6811,104 @@ const MM = {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); this.parseSoon.flush(); }
     });
     $('#mm-copy').addEventListener('click', () => IO.copyMermaid());
+    $$('#mm-scope button').forEach((b) => b.addEventListener('click', () => this.setScope(b.dataset.scope)));
   },
   parseSoon: debounce(() => MM.parse(), 450),
+  /** The FBNode for the module currently open on canvas (UI.ctx), or null at the project root. */
+  currentModuleNode() {
+    if (!UI.ctx || !Store.graph) return null;
+    const g = Store.graph; const mod = g.modules.find((m) => m.id === UI.ctx);
+    return mod ? g.nodes.find((n) => n.id === mod.nodeId) || null : null;
+  },
+  setScope(v) {
+    if (v === 'module' && !this.currentModuleNode()) return; // nothing to scope to at the project root
+    if (this.scope === v) return;
+    this.scope = v; this.lastCtx = UI.ctx; this.errors = []; this.lastText = '';
+    this.updateScopeUI(); this.syncFromGraph();
+  },
+  updateScopeUI() {
+    const el = $('#mm-scope'); if (!el) return;
+    const hasModule = !!this.currentModuleNode();
+    $$('button', el).forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.scope === this.scope)); if (b.dataset.scope === 'module') b.disabled = !hasModule; });
+  },
+  /** Clips one module's interior out of a full FB.serialize() result as flat, dedented text. */
+  computeClip(s, moduleNode) {
+    const declLine = s.lineMap.nodes[moduleNode.id];
+    if (declLine === undefined) return null;
+    const fullLines = s.text.split('\n');
+    const endLine = FB.matchSubgraphEnd(fullLines, declLine);
+    const interior = fullLines.slice(declLine + 1, endLine);
+    const indents = interior.filter((l) => l.trim()).map((l) => (l.match(/^ */) || [''])[0].length);
+    const indent = indents.length ? Math.min(...indents) : 4;
+    return { fullLines, declLine, endLine, indent, text: interior.map((l) => l.slice(indent)).join('\n') };
+  },
+  /** Translates a full-document lineMap into the clipped view's own line numbers. */
+  scopedLineMap(full, clip) {
+    const offset = clip.declLine + 1;
+    const inRange = (l) => l >= offset && l < clip.endLine;
+    const lines = {}; for (const [l, ids] of Object.entries(full.lines)) if (inRange(+l)) lines[+l - offset] = ids;
+    const nodes = {}; for (const [id, l] of Object.entries(full.nodes)) if (inRange(l)) nodes[id] = l - offset;
+    const edges = {}; for (const [id, l] of Object.entries(full.edges)) if (inRange(l)) edges[id] = l - offset;
+    return { lines, nodes, edges };
+  },
   parse() {
     if (UI.mode.kind !== 'live') { this.setStatus('err', 'Leave the preview to edit Mermaid.'); return; }
+    const scopedNode = this.scope === 'module' ? this.currentModuleNode() : null;
     const text = this.ta.value;
-    const r = FB.parseMermaid(text);
-    this.errors = r.errors; this.partial = r.partial || [];
-    if (!r.graph || r.errors.length) { this.renderGutter(); this.renderErrors(); this.setStatus('err'); this.highlightSelection(); return; }
-    const next = FB.reconcile(Store.graph, r.graph);
-    this.lineMap = r.lineMap; this.lastText = text;
+    let fullText = text; let clip = null;
+    if (scopedNode) {
+      const s0 = FB.serialize(Store.graph);
+      clip = this.computeClip(s0, scopedNode);
+      if (!clip) { this.setScope('project'); return; } // module vanished from under the scoped view — fall back safely
+      const reindented = text.split('\n').map((l) => (l ? ' '.repeat(clip.indent) + l : l));
+      const fullLines = clip.fullLines.slice();
+      fullLines.splice(clip.declLine + 1, clip.endLine - clip.declLine - 1, ...reindented);
+      fullText = fullLines.join('\n');
+    }
+    const r = FB.parseMermaid(fullText);
+    if (clip) {
+      // remap full-document error lines back into the clipped view's own line numbers
+      const inClip = (l) => l >= clip.declLine + 1 && l < clip.declLine + 1 + text.split('\n').length;
+      const remapped = []; let outside = false;
+      for (const e of r.errors) { if (inClip(e.line)) remapped.push(Object.assign({}, e, { line: e.line - (clip.declLine + 1) })); else outside = true; }
+      this.errors = remapped; this.partial = r.partial || [];
+      if (outside && !remapped.length) { this.renderGutter(); this.renderErrors(); this.setStatus('err', 'This edit affects Mermaid outside the module (e.g. an unmatched "end"). Switch to Whole project to see it.'); this.highlightSelection(); return; }
+    } else {
+      this.errors = r.errors; this.partial = r.partial || [];
+    }
+    if (!r.graph || this.errors.length) { this.renderGutter(); this.renderErrors(); this.setStatus('err'); this.highlightSelection(); return; }
+    const next = FB.placeNewNodes(FB.reconcile(Store.graph, r.graph));
+    this.lastText = text;
     App.replaceGraph('Edit Mermaid', next, 'editor');
+    if (clip) {
+      const s2 = FB.serialize(Store.graph);
+      const clip2 = this.computeClip(s2, scopedNode);
+      this.clip = clip2;
+      this.lineMap = clip2 ? this.scopedLineMap(s2.lineMap, clip2) : null;
+    } else {
+      this.lineMap = r.lineMap;
+    }
     this.renderGutter(); this.renderErrors();
     this.setStatus(this.partial.length ? 'partial' : 'ok');
   },
   syncFromGraph() {
     if (!this.ta || !Store.graph) return;
+    if (this.lastCtx !== UI.ctx) { this.lastCtx = UI.ctx; this.scope = UI.ctx ? 'module' : 'project'; this.errors = []; this.lastText = ''; }
+    this.updateScopeUI();
     const g = UI.mode.kind === 'preview' ? UI.mode.graph : Store.graph;
     const s = FB.serialize(g);
+    const scopedNode = UI.mode.kind === 'live' && this.scope === 'module' ? this.currentModuleNode() : null;
+    let target = s; let clip = null;
+    if (scopedNode) {
+      clip = this.computeClip(s, scopedNode);
+      if (clip) target = { text: clip.text, lineMap: this.scopedLineMap(s.lineMap, clip) };
+      else this.scope = 'project'; // module has no body left to scope to — show the project instead
+    }
     if (document.activeElement === this.ta && this.ta.value !== this.lastText && !this.errors.length) return; // user mid-edit and valid → parse will sync
-    if (this.ta.value === s.text && !this.errors.length) { this.lineMap = s.lineMap; return; }
+    if (this.ta.value === target.text && !this.errors.length) { this.lineMap = target.lineMap; this.clip = clip; return; }
     const hadErr = this.errors.length && this.ta.value !== this.lastText;
     const st = this.ta.scrollTop;
-    this.ta.value = s.text; this.lastText = s.text; this.lineMap = s.lineMap; this.errors = [];
+    this.ta.value = target.text; this.lastText = target.text; this.lineMap = target.lineMap; this.clip = clip; this.errors = [];
     this.ta.scrollTop = st;
     this.ta.readOnly = UI.mode.kind !== 'live';
     this.renderGutter(); this.renderErrors();
@@ -6345,11 +7044,28 @@ const Inspector = {
     return s;
   },
   edit(label, fn) { Store.commit(label, fn, { source: 'inspector' }); },
+  // theme-token presets (survive light/dark) plus a native picker for a fully custom color
+  COLOR_SWATCHES: [['var(--red)', 'Red'], ['var(--orange)', 'Orange'], ['var(--yellow)', 'Yellow'], ['var(--green)', 'Green'], ['var(--teal)', 'Teal'], ['var(--accent)', 'Blue'], ['var(--indigo)', 'Indigo']],
+  swatchRow(value, onPick, ro) {
+    const wrap = h('div', { class: 'chips' });
+    wrap.append(h('button', { type: 'button', class: 'swatch' + (!value ? ' sel' : ''), title: 'Default', 'aria-label': 'Default color', disabled: ro, onclick: () => onPick(undefined), html: icon('x', 'sm') }));
+    for (const [v, label] of this.COLOR_SWATCHES) {
+      wrap.append(h('button', { type: 'button', class: 'swatch' + (value === v ? ' sel' : ''), title: label, 'aria-label': label, disabled: ro, style: { background: v }, onclick: () => onPick(v) }));
+    }
+    const isCustom = value && !value.startsWith('var(');
+    const custom = h('input', { type: 'color', class: 'swatch-custom' + (isCustom ? ' sel' : ''), disabled: ro, value: isCustom ? value : '#0071e3', 'aria-label': 'Custom color', title: 'Custom color' });
+    custom.addEventListener('input', () => onPick(custom.value));
+    wrap.append(custom);
+    return wrap;
+  },
+  styleSection(value, onPick, ro) {
+    return [this.gh('Style'), h('div', { class: 'inset' }, this.row('Color', this.swatchRow(value, onPick, ro)))];
+  },
   nodeView(g, idx, n, ro) {
     if (!n) return [];
     const mod = idx.moduleByNode.get(n.id);
     const out = [this.head(mod ? 'cube' : SHAPE_GLYPH[n.shape] || 'g_rect', n.label, mod ? 'Module' : (n.type || SHAPE_LABEL[n.shape] || 'Block'), mod ? 'module' : '')];
-    const upd = (label, k) => (v) => this.edit(label, (d) => { const x = d.nodes.find((q) => q.id === n.id); x[k] = v; if (k === 'label') { x.label = v.trim() || x.label; const mm = d.modules.find((q) => q.nodeId === n.id); if (mm) mm.name = x.label; } });
+    const upd = (label, k) => (v) => this.edit(label, (d) => { const x = d.nodes.find((q) => q.id === n.id); x[k] = v; if (k === 'label') { x.label = v.trim() || x.label; const mm = d.modules.find((q) => q.nodeId === n.id); if (mm) mm.name = x.label; } if (k === 'status') x.statusChangedAt = Date.now(); });
     const curSize = Canvas.absRect(n.id) || Canvas.nodeSize(n, !!mod, 0);
     const hasCustomSize = !!(n.w || n.h);
     const wInput = h('input', {
@@ -6436,7 +7152,7 @@ const Inspector = {
       this.row('Name', this.input('name', n.label, upd('Rename block', 'label'), { ro })),
       this.row('Description', this.input('description', n.description, upd('Edit description', 'description'), { ro, multiline: true, placeholder: 'What this block is responsible for' }), true),
       this.row('Type', this.input('type', n.type, upd('Edit type', 'type'), { ro, list: 'type-options', placeholder: 'Service, database, UI…' })),
-      this.row('Status', this.select('status', n.status, STATUSES.map((s) => [s, s ? s[0].toUpperCase() + s.slice(1) : 'None']), upd('Change status', 'status'), ro)),
+      this.row('Status', this.select('status', n.status, STATUSES.map((s) => [s, s ? s[0].toUpperCase() + s.slice(1) : 'None']), (v) => { upd('Change status', 'status')(v); this.render(); }, ro)),
       mod ? null : this.row('Shape', this.select('shape', n.shape, FB.SHAPE_NAMES.map((s) => [s, SHAPE_LABEL[s]]), upd('Change shape', 'shape'), ro)),
       this.row('Dimensions', sizeControl),
       this.row('Scale', scaleRow),
@@ -6461,28 +7177,61 @@ const Inspector = {
       this.row('Owner', this.input('owner', n.owner, upd('Edit owner', 'owner'), { ro, placeholder: 'Person or team' })),
       this.row('Tags', this.tagEditor(n, ro)));
     out.push(this.gh('Details'), card);
+    out.push(...this.styleSection(n.fillColor, (v) => this.edit('Change block color', (d) => { const x = d.nodes.find((q) => q.id === n.id); if (v) x.fillColor = v; else delete x.fillColor; }), ro));
     if (mod) {
       const io = FB.moduleIO(g, mod.id); const kids = g.nodes.filter((x) => x.parent === mod.id).length;
       out.push(this.gh('Module'), h('div', { class: 'inset' },
         h('div', { class: 'row' }, h('span', { class: 'lab' }, 'Contains'), h('span', { class: 'val' }, `${kids} block${kids === 1 ? '' : 's'}`)),
         h('div', { class: 'row' }, h('span', { class: 'lab' }, 'Inputs'), h('span', { class: 'val' }, io.inputs.length ? [...new Set(io.inputs.map((e) => idx.nodes.get(e.source).label))].join(', ') : 'None')),
         h('div', { class: 'row' }, h('span', { class: 'lab' }, 'Outputs'), h('span', { class: 'val' }, io.outputs.length ? [...new Set(io.outputs.map((e) => idx.nodes.get(e.target).label))].join(', ') : 'None')),
-        h('div', { class: 'row' }, h('span', { class: 'lab' }, 'On canvas'), this.seg([['c', 'Collapsed'], ['e', 'Expanded']], mod.collapsed ? 'c' : 'e', (v) => App.setCollapsed(mod.id, v === 'c'), ro))),
-        h('div', { style: { display: 'flex', gap: '6px', marginTop: '8px' } }, h('button', { class: 'btn primary', style: { flex: 1 }, onclick: () => Canvas.goTo(mod.id) }, 'Open module'), h('button', { class: 'btn', disabled: ro, onclick: () => App.dissolveModule(mod.id) }, 'Dissolve')));
+        h('div', { class: 'row' }, h('span', { class: 'lab' }, 'On canvas'), this.seg([['c', 'Collapsed'], ['e', 'Expanded']], mod.collapsed ? 'c' : 'e', (v) => App.setCollapsed(mod.id, v === 'c'), ro)),
+        h('div', { class: 'row' }, h('span', { class: 'lab' }, 'Locked'), this.seg([['off', 'Off'], ['on', 'On']], mod.locked ? 'on' : 'off', (v) => this.edit('Toggle module lock', (d) => { const m = d.modules.find((q) => q.id === mod.id); if (v === 'on') m.locked = true; else delete m.locked; }), ro))),
+        h('div', { style: { display: 'flex', gap: '6px', marginTop: '8px' } }, h('button', { class: 'btn primary', style: { flex: 1 }, onclick: () => Canvas.goTo(mod.id) }, 'Open module'), h('button', { class: 'btn', disabled: ro, onclick: () => App.dissolveModule(mod.id) }, 'Dissolve')),
+        h('button', { class: 'btn block', style: { marginTop: '6px' }, onclick: () => IO.exportModuleBundle(mod.id) }, iconEl('share', 'sm'), 'Export as portable module'));
     }
     out.push(...this.annotations(g, mod ? 'module' : 'node', n.id, ro));
+    out.push(...this.memorySection(mod ? 'module' : 'node', n.id, ro));
+    out.push(...this.linkedMentionsSection(n.id));
     const ins = g.edges.filter((e) => e.target === n.id), outs = g.edges.filter((e) => e.source === n.id);
     if (ins.length || outs.length) {
       const list = h('div', { class: 'inset' });
       for (const e of [...ins, ...outs]) {
         const other = idx.nodes.get(e.source === n.id ? e.target : e.source);
+        const external = other && Canvas.vm && !Canvas.vm.rep.get(other.id);
         list.append(h('div', { class: 'conn-row', role: 'button', tabindex: '0', onclick: () => { if (Canvas.vm.edges.some((x) => x.edgeId === e.id)) Canvas.selectEdge(e.id); else Canvas.reveal(other.id); } },
-          h('span', { class: 'dir' }, e.source === n.id ? '→' : '←'), h('span', null, other ? other.label : '?'), e.label ? h('span', { class: 'lbl' }, e.label) : null));
+          h('span', { class: 'dir' }, e.source === n.id ? '→' : '←'), h('span', null, other ? other.label : '?'), e.label ? h('span', { class: 'lbl' }, e.label) : null,
+          external ? h('span', { class: 'lbl', style: { color: 'var(--accent)' } }, '↗ Reveal') : null));
       }
       out.push(this.gh(`Connections (${ins.length} in, ${outs.length} out)`), list);
     }
+    if (!ro) out.push(this.gh('Link elsewhere'), this.linkElsewhere(n, ro));
     if (!ro) out.push(this.gh('Ask AI'), this.quickActions(false));
     return out;
+  },
+  linkSearch: null,
+  linkElsewhere(n, ro) {
+    if (ro) return null;
+    if (this.linkSearch !== n.id) {
+      return h('div', { class: 'inset' }, h('button', { class: 'btn block', type: 'button', onclick: () => { this.linkSearch = n.id; this.render(); } }, 'Link elsewhere…'));
+    }
+    const g = Store.graph;
+    const input = h('input', { class: 'field', placeholder: 'Search all blocks by name…', 'aria-label': 'Search blocks to link' });
+    const results = h('div', { class: 'inset' });
+    const runSearch = () => {
+      results.innerHTML = '';
+      const q = input.value.trim();
+      if (!q) return;
+      const hits = FB.searchNodes(g, q, 8).filter((r) => r.node.id !== n.id);
+      if (!hits.length) { results.append(h('div', { class: 'empty-hint' }, 'No matches.')); return; }
+      for (const r of hits) {
+        results.append(h('div', { class: 'conn-row', role: 'button', tabindex: '0', onclick: () => { App.connect(n.id, r.node.id); this.linkSearch = null; this.render(); } },
+          h('span', { html: icon(r.isMod ? 'cube' : SHAPE_GLYPH[r.node.shape] || 'g_rect', 'sm') }), h('span', null, r.node.label), r.sub ? h('span', { class: 'lbl' }, r.sub) : null));
+      }
+    };
+    input.addEventListener('input', runSearch);
+    input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { this.linkSearch = null; this.render(); } });
+    requestAnimationFrame(() => input.focus());
+    return h('div', null, h('div', { class: 'inset' }, input), results);
   },
   tagEditor(n, ro) {
     const wrap = h('div', { class: 'chips' });
@@ -6540,6 +7289,152 @@ const Inspector = {
     return out;
   },
   startAnnotation(kind) { const id = [...UI.sel.nodes][0]; if (!id) return; this.annForm = { kind, target: id }; this.render(); $('#inspector').scrollTop = 0; },
+  /* ---------- Memory (separate from GraphIR — see the Memory API above Gemini) ---------- */
+  _memCache: null, memAdd: null, memExpanded: null,
+  memoryTargetSelected(targetType, targetId) {
+    if (targetType === 'group') return UI.sel.group === targetId;
+    return UI.sel.nodes.has(targetId);
+  },
+  memorySection(targetType, targetId, ro) {
+    const key = `${targetType}:${targetId}`;
+    if (!this._memCache) this._memCache = new Map();
+    if (!this._memCache.has(key)) {
+      this._memCache.set(key, 'loading');
+      Memory.list(targetType, targetId).then((items) => {
+        this._memCache.set(key, items);
+        if (this.memoryTargetSelected(targetType, targetId)) this.render();
+      });
+    }
+    const cached = this._memCache.get(key);
+    const out = [this.gh('Memory')];
+    const card = h('div', { class: 'inset' });
+    // A note is stale once its target block's status changed after the note was last touched —
+    // a subtle "review?" hint, not an error; approximate via statusChangedAt (set from Inspector edits).
+    const targetNode = (targetType === 'node' || targetType === 'module') ? (Store.graph.nodes.find((n) => n.id === targetId) || null) : null;
+    if (cached === 'loading') card.append(h('div', { class: 'empty-hint' }, 'Loading…'));
+    else {
+      if (!cached.length) card.append(h('div', { class: 'empty-hint' }, 'No memory attached yet.'));
+      for (const it of cached) {
+        const expanded = this.memExpanded === it.id;
+        const stale = targetNode && targetNode.statusChangedAt && targetNode.statusChangedAt > it.updatedAt;
+        const row = h('div', { class: 'conn-row', role: 'button', tabindex: '0', onclick: () => this.openMemoryItem(it) },
+          h('span', { html: icon(Memory.ICONS[it.kind] || 'note', 'sm') }), h('span', null, it.title),
+          h('span', { class: 'lbl' }, it.kind),
+          stale ? h('span', { class: 'lbl', style: { color: 'var(--orange)' }, title: 'The block’s status changed since this note was last updated' }, 'review?') : null,
+          !ro ? h('button', { class: 'icon-btn', style: { marginLeft: 'auto' }, 'aria-label': 'Delete memory item', title: 'Delete', onclick: (e) => { e.stopPropagation(); Memory.remove(it.id).then(() => { this._memCache.delete(key); this.render(); }); }, html: icon('trash', 'sm') }) : null);
+        card.append(row);
+        if (expanded && it.kind === 'text') card.append(h('div', { class: 'ann-body', style: { padding: '2px 10px 10px' } }, it.body || ''));
+      }
+    }
+    out.push(card);
+    if (!ro) out.push(this.memoryAddRow(targetType, targetId, key));
+    return out;
+  },
+  _mentionCache: null,
+  linkedMentionsSection(nodeId) {
+    if (!this._mentionCache) this._mentionCache = new Map();
+    if (!this._mentionCache.has(nodeId)) {
+      this._mentionCache.set(nodeId, 'loading');
+      Memory.findMentions(nodeId).then((items) => {
+        this._mentionCache.set(nodeId, items);
+        if (UI.sel.nodes.has(nodeId)) this.render();
+      });
+    }
+    const cached = this._mentionCache.get(nodeId);
+    const items = Array.isArray(cached) ? cached : [];
+    if (!items.length) return [];
+    const list = h('div', { class: 'inset' });
+    for (const it of items) list.append(h('div', { class: 'conn-row', role: 'button', tabindex: '0', onclick: () => this.openMemoryItem(it) },
+      h('span', { html: icon(Memory.ICONS[it.kind] || 'note', 'sm') }), h('span', null, it.title)));
+    return [this.gh(`Linked mentions (${items.length})`), list];
+  },
+  openMemoryItem(it) {
+    if (it.kind === 'link') { window.open(it.url, '_blank', 'noopener'); return; }
+    if (it.kind === 'text') { this.memExpanded = this.memExpanded === it.id ? null : it.id; this.render(); return; }
+    Memory.getBlob(it.id).then((blob) => { if (!blob) return; const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = it.title || it.id; a.click(); setTimeout(() => URL.revokeObjectURL(url), 4000); });
+  },
+  memoryAddRow(targetType, targetId, key) {
+    if (this.memAdd && this.memAdd.key === key) return this.memoryAddForm(targetType, targetId, key, this.memAdd.kind);
+    const row = h('div', {
+      class: 'inset', style: { display: 'flex', gap: '6px', flexWrap: 'wrap' },
+      ondragover: (e) => { e.preventDefault(); row.classList.add('drop-target'); },
+      ondragleave: () => row.classList.remove('drop-target'),
+      ondrop: (e) => {
+        e.preventDefault(); row.classList.remove('drop-target');
+        this.collectDroppedFiles(e.dataTransfer).then((files) => {
+          if (!files.length) return;
+          Memory.bulkImportFiles(targetType, targetId, files).then((count) => {
+            this._memCache.delete(key); this.render();
+            Toast.show(`Imported ${count} of ${files.length} file${files.length === 1 ? '' : 's'} as memory.`, count ? 'ok' : 'warn');
+          });
+        });
+      }
+    }, ...[['text', 'Text'], ['link', 'Link'], ['image', 'Image'], ['pdf', 'PDF']].map(([k, l]) =>
+      h('button', { class: 'btn plain', type: 'button', onclick: () => { this.memAdd = { key, kind: k }; this.render(); } }, l)),
+      h('span', { class: 'help', style: { width: '100%' } }, 'or drag files (or a folder) here'));
+    return row;
+  },
+  /** Recursively expands dropped folders via the (widely supported, non-standard) webkit entry
+   * API; falls back to the plain file list when that API isn't available. */
+  async collectDroppedFiles(dataTransfer) {
+    const flat = [...(dataTransfer.files || [])];
+    const items = dataTransfer.items;
+    if (!items || !items.length || !items[0].webkitGetAsEntry) return flat;
+    const files = [];
+    const walk = (entry) => new Promise((resolve) => {
+      if (!entry) { resolve(); return; }
+      if (entry.isFile) entry.file((f) => { files.push(f); resolve(); }, () => resolve());
+      else if (entry.isDirectory) { const reader = entry.createReader(); reader.readEntries((entries) => Promise.all(entries.map(walk)).then(resolve), () => resolve()); }
+      else resolve();
+    });
+    await Promise.all([...items].map((it) => walk(it.webkitGetAsEntry && it.webkitGetAsEntry())));
+    // webkitGetAsEntry() can exist yet return null for a given item (observed with
+    // programmatically-built DataTransfers, and possible for some real drop sources too) —
+    // fall back to the flat file list rather than silently importing nothing.
+    return files.length ? files : flat;
+  },
+  memoryAddForm(targetType, targetId, key, kind) {
+    const done = () => { this.memAdd = null; this._memCache.delete(key); this.render(); };
+    const cancel = h('button', { class: 'btn', type: 'button', onclick: () => { this.memAdd = null; this.render(); } }, 'Cancel');
+    if (kind === 'text') {
+      const title = h('input', { class: 'field', placeholder: 'Title' });
+      const body = h('textarea', { class: 'field', rows: '4', placeholder: 'Notes…' });
+      const save = h('button', { class: 'btn primary', type: 'button', onclick: () => { if (!title.value.trim()) { title.focus(); return; } Memory.addText(targetType, targetId, title.value, body.value).then(done); } }, 'Save');
+      requestAnimationFrame(() => title.focus());
+      return h('div', { class: 'inset', style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, title, body, h('div', { class: 'row-btns' }, cancel, save));
+    }
+    if (kind === 'link') {
+      const title = h('input', { class: 'field', placeholder: 'Title (optional)' });
+      const url = h('input', { class: 'field', placeholder: 'https://…' });
+      const fetchCheck = h('input', { type: 'checkbox', checked: true });
+      const status = h('span', { class: 'help' });
+      const save = h('button', {
+        class: 'btn primary', type: 'button', onclick: () => {
+          if (!url.value.trim()) { url.focus(); return; }
+          if (!fetchCheck.checked) { Memory.addLink(targetType, targetId, title.value, url.value).then(done); return; }
+          save.disabled = true; status.textContent = 'Saving…';
+          Memory.ingestUrl(targetType, targetId, url.value).then((res) => {
+            if (!res.ok) Toast.show(`Saved the link, but couldn’t fetch its content (${res.error}). Likely blocked by the site’s CORS policy.`, 'warn');
+            done();
+          });
+        }
+      }, 'Save');
+      requestAnimationFrame(() => url.focus());
+      return h('div', { class: 'inset', style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, title, url,
+        h('label', { class: 'check' }, fetchCheck, h('span', null, 'Fetch the page and save a text summary too', h('br'), status)),
+        h('div', { class: 'row-btns' }, cancel, save));
+    }
+    // image / pdf: pick a file, store the blob; text extraction happens lazily when memory RAG needs it
+    const accept = kind === 'image' ? 'image/*' : 'application/pdf';
+    const file = h('input', { type: 'file', accept, class: 'field' });
+    const save = h('button', {
+      class: 'btn primary', type: 'button', onclick: () => {
+        const f = file.files[0]; if (!f) { file.focus(); return; }
+        Memory.addBlob(targetType, targetId, kind, f.name, f).then(done);
+      }
+    }, 'Add');
+    return h('div', { class: 'inset', style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, file, h('div', { class: 'row-btns' }, cancel, save));
+  },
   quickActions(multi) {
     const q = h('div', { class: 'quick' });
     const acts = [['explain', 'Explain'], ['problems', 'Find problems'], ['deps', 'Find dependencies'], ['simplify', 'Simplify'], ['missing', 'Add missing steps'], ['risks', 'Add risks'], ['document', 'Document'], ['alternative', 'Generate alternative']];
@@ -6613,6 +7508,7 @@ const Inspector = {
       this.row('Ends', this.seg([['arrow', 'Arrow'], ['both', 'Both'], ['none', 'None']], style, (v) => this.edit('Change arrow', (d) => { const x = d.edges.find((q) => q.id === e.id); x.bidir = v === 'both'; x.head = v === 'none' ? 'none' : 'arrow'; }), ro)),
       this.row('Route', this.seg([['auto', 'Auto'], ['curved', 'Curved'], ['straight', 'Straight']], e.arrowStyle || 'auto', (v) => this.edit('Change arrow routing', (d) => { const x = d.edges.find((q) => q.id === e.id); if (x) x.arrowStyle = v === 'auto' ? undefined : v; }), ro)),
       this.row('Description', this.input('edge-description', e.description, upd('Edit description', 'description'), { ro, multiline: true, placeholder: 'Protocol, payload, frequency…' }), true)));
+    out.push(...this.styleSection(e.colorOverride, (v) => this.edit('Change connection color', (d) => { const x = d.edges.find((q) => q.id === e.id); if (v) x.colorOverride = v; else delete x.colorOverride; }), ro));
     out.push(...this.annotations(g, 'edge', e.id, ro));
     if (!ro) out.push(h('button', { class: 'btn danger block', style: { marginTop: '14px' }, onclick: () => App.deleteSelection() }, 'Delete connection'));
     return out;
@@ -6620,11 +7516,16 @@ const Inspector = {
   groupView(g, gr, ro) {
     return [this.head('group', gr.name, `Group of ${gr.nodeIds.length} block${gr.nodeIds.length === 1 ? '' : 's'}`),
       h('div', { class: 'inset' }, this.row('Name', this.input('group-name', gr.name, (v) => this.edit('Rename group', (d) => { const x = d.groups.find((q) => q.id === gr.id); if (x && v.trim()) x.name = v.trim(); }), { ro }))),
+      ...this.styleSection(gr.color, (v) => this.edit('Change group color', (d) => { const x = d.groups.find((q) => q.id === gr.id); if (v) x.color = v; else delete x.color; }), ro),
+      h('div', { class: 'inset' }, this.row('Shadow', this.seg([['off', 'Off'], ['on', 'On']], gr.shadow ? 'on' : 'off', (v) => this.edit('Toggle group shadow', (d) => { const x = d.groups.find((q) => q.id === gr.id); if (v === 'on') x.shadow = true; else delete x.shadow; }), ro))),
       ro ? null : h('div', { style: { display: 'flex', gap: '6px', marginTop: '10px' } },
         h('button', { class: 'btn primary', style: { flex: 1 }, onclick: () => { UI.sel.nodes = new Set(gr.nodeIds); const name = gr.name; Store.commit('Convert group to module', (d) => { d.groups = d.groups.filter((x) => x.id !== gr.id); FB.mut.createModule(d, gr.nodeIds, name); }); UI.sel.group = null; UI.sel.nodes.clear(); Canvas.render(); App.selectionChanged(); } }, 'Convert to module'),
         h('button', { class: 'btn', onclick: () => { Store.commit('Ungroup', (d) => { d.groups = d.groups.filter((x) => x.id !== gr.id); }); UI.sel.group = null; App.selectionChanged(); } }, 'Ungroup')),
+      (!ro && g.groups && g.groups.length > 1) ? h('div', { style: { marginTop: '8px' } },
+        h('button', { class: 'btn', style: { width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }, onclick: () => App.convertAllGroupsToModules() }, iconEl('cube', 'sm'), `Convert all ${g.groups.length} groups to modules`)) : null,
       ro ? null : h('div', { style: { marginTop: '8px' } },
         h('button', { class: 'btn', style: { width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }, onclick: () => Canvas.runMagneticRepulsion(gr.nodeIds) }, iconEl('magnet', 'sm'), 'Declutter group (⇧M)')),
+      ...this.memorySection('group', gr.id, ro),
       h('p', { class: 'help', style: { margin: '10px 4px' } }, 'Groups become Mermaid subgraphs. Modules also package their blocks into one collapsible unit.')].filter(Boolean);
   },
   projectView(g, ro) {
@@ -6714,7 +7615,43 @@ const Inspector = {
       rows.slice(0, 80).forEach(([s, c, t]) => ul.append(h('li', null, h('span', { class: `op-sign ${c}` }, s), h('div', { class: 'op-main' }, t))));
       out.push(this.gh('Changes'), ul);
     } else out.push(h('p', { class: 'empty-hint' }, d.nodesMoved.length ? 'Only positions changed.' : 'These versions are identical.'));
+    out.push(...this.memoryDiffSection(m));
     return out;
+  },
+  /** Memory items don't live in the structural diff above (they're not part of GraphIR) — this
+   * reads the memoryVersions snapshots saved alongside Store.saveVersion (extra #3) instead. */
+  _memDiffCache: null,
+  async memoryDiffItems(ref) {
+    if (ref === 'current') return Memory.snapshotForProject(Store.graph);
+    const mv = Store.memoryVersions.find((x) => x.versionId === ref);
+    return mv ? mv.items : null;
+  },
+  memoryDiffSection(m) {
+    if (!m.aRef || !m.bRef) return [];
+    const key = `${m.aRef}|${m.bRef}`;
+    if (!this._memDiffCache) this._memDiffCache = new Map();
+    if (!this._memDiffCache.has(key)) {
+      this._memDiffCache.set(key, 'loading');
+      Promise.all([this.memoryDiffItems(m.aRef), this.memoryDiffItems(m.bRef)]).then(([a, b]) => {
+        this._memDiffCache.set(key, { a, b });
+        if (UI.mode.kind === 'compare' && UI.mode.aRef === m.aRef && UI.mode.bRef === m.bRef) this.render();
+      });
+    }
+    const cached = this._memDiffCache.get(key);
+    if (cached === 'loading') return [];
+    const { a, b } = cached;
+    if (!a || !b) return []; // one side predates memory versioning (saved before this feature existed) — nothing to compare
+    const idx = FB.index(m.b); const idxA = FB.index(m.a);
+    const nm = (id) => (idx.nodes.get(id) || idxA.nodes.get(id) || {}).label || id;
+    const aMap = new Map(a.map((x) => [x.id, x])), bMap = new Map(b.map((x) => [x.id, x]));
+    const rows = [];
+    for (const it of b) if (!aMap.has(it.id)) rows.push(['+', 'add', `Note added on ${nm(it.targetId)}: ${it.title}`]);
+    for (const it of a) if (!bMap.has(it.id)) rows.push(['−', 'del', `Note removed from ${nm(it.targetId)}: ${it.title}`]);
+    for (const it of b) { const old = aMap.get(it.id); if (old && old.updatedAt !== it.updatedAt) rows.push(['~', 'mod', `Note changed on ${nm(it.targetId)}: ${it.title}`]); }
+    if (!rows.length) return [];
+    const ul = h('ul', { class: 'op-list' });
+    rows.slice(0, 40).forEach(([s, c, t]) => ul.append(h('li', null, h('span', { class: `op-sign ${c}` }, s), h('div', { class: 'op-main' }, t))));
+    return [this.gh('Memory changes'), ul];
   },
   proposalHint() { return [h('p', { class: 'help', style: { margin: '0 4px 12px' } }, 'The canvas is showing proposed changes. Nothing is applied until you approve it.')]; }
 };
@@ -6748,7 +7685,8 @@ Rules:
 - Labels are short (1–4 words). Maximum 40 operations.
 - If the request cannot be done, return an empty operations list and explain in summary.`;
 const ASK_SYSTEM = `You are the analysis assistant inside FlowBlocks, a visual systems design tool. You receive a JSON description of a system graph (blocks, connections, modules, annotations) and a question.
-Answer concisely and concretely in Markdown. Refer to blocks by their label in bold. Frame risks and bottlenecks as observations to verify, not certainties. Do not invent blocks that are not in the graph unless you are clearly proposing additions. Prefer short paragraphs or bullets; stay under 250 words unless asked for more.`;
+Answer concisely and concretely in Markdown. Refer to blocks by their label in bold. Frame risks and bottlenecks as observations to verify, not certainties. Do not invent blocks that are not in the graph unless you are clearly proposing additions. Prefer short paragraphs or bullets; stay under 250 words unless asked for more.
+If the request includes a "Relevant memory" section, you may draw on it. When a sentence relies on one of those memory items, cite it inline immediately after with its id in double brackets, e.g. "...uses blue/green deploys [[mem_abc123]]." Only cite ids that were actually given to you; never invent one.`;
 const GEN_SYSTEM = `You write Mermaid flowcharts. Output ONLY valid Mermaid flowchart source, no code fences, no commentary.
 Start with "flowchart LR". Use short readable ids and labels in brackets, e.g. Auth[Auth service]. Use [( )] for data stores, { } for decisions, ([ ]) for start/end points. Label connections with |text| where it clarifies what flows. Use subgraph ... end for clear boundaries. Aim for 6 to 25 blocks.`;
 
@@ -6800,9 +7738,38 @@ const AI = {
       annotations: g.notes.filter((n) => !n.targetId || set.has(n.targetId)).slice(0, 40).map((n) => ({ kind: n.kind, title: n.title, on: n.targetId || 'system' }))
     };
     if (g.modules.length) payload.modules = g.modules.map((m) => ({ id: m.id, name: m.name }));
-    return { label, payload, count: nodeIds.length };
+    const scopeKey = sel.length ? null : UI.ctx ? `module-${UI.ctx}` : 'project'; // CAG summary key for this scope, null when scoped to a specific selection
+    return { label, payload, count: nodeIds.length, nodeIds, scopeKey };
   },
   renderContext() { const el = $('#ai-ctx'); if (!el || !Store.graph) return; el.innerHTML = `${icon('sparkle')}<span>${esc(this.context().label)}</span>`; el.title = 'What Gemini will see'; },
+
+  /* ---------- RAG + CAG prompt augmentation ---------- */
+  /** Top-k memory chunks (retrieval), scoped like AI.context() itself, with citation ids for
+   * renderMarkdown's [[id]] chip parsing. Never throws — a RAG failure should never block asking. */
+  async ragBlock(prompt, nodeIds) {
+    try {
+      const hits = await Memory.searchSimilar(prompt, { targetIds: nodeIds, k: 5 });
+      if (!hits.length) return '';
+      return '\n\nRelevant memory (cite with [[id]] when you use one):\n' + hits.map((h) => `[[${h.memoryId}]] ${h.text}`).join('\n\n');
+    } catch (err) { FB.log('WARN', 'rag_block_failed', { err: String(err) }); return ''; }
+  },
+  /** Clicking a [[id]] citation chip in a rendered AI answer (see renderMarkdown) jumps to and
+   * selects the source memory item's target block, mirroring the Memory sidebar tab's own reveal. */
+  async revealCitation(memoryId) {
+    const item = await Memory.get(memoryId);
+    if (!item) { Toast.show('That memory item is no longer available.'); return; }
+    App.revealMemoryTarget(item);
+  },
+  /** Whole-scope CAG summary, loaded wholesale (no retrieval). Kicks off a background refresh
+   * when stale so the *next* ask benefits, without making this one wait on a Gemini round trip. */
+  async cagBlock(scopeKey) {
+    if (!scopeKey) return '';
+    try {
+      Memory.refreshSummaryIfStale(scopeKey);
+      const s = await Memory.getSummary(scopeKey);
+      return s && s.text ? `\n\nSystem summary (may be slightly stale):\n${s.text}` : '';
+    } catch (err) { FB.log('WARN', 'cag_block_failed', { err: String(err) }); return ''; }
+  },
 
   /* ---------- slash commands ---------- */
   _handleSlashCommand(text) {
@@ -6988,7 +7955,9 @@ const AI = {
     const pid = this._projectId();
     const ctx = this.context();
     const memCtx = MemoryStore.contextString(pid);
-    const userPrompt = `Request: ${prompt}\n\nSystem context — ${ctx.label}:\n${JSON.stringify(ctx.payload)}`;
+    const ragBlock = await this.ragBlock(prompt, ctx.nodeIds);
+    const cagBlock = await this.cagBlock(ctx.scopeKey);
+    const userPrompt = `Request: ${prompt}\n\nSystem context — ${ctx.label}:\n${JSON.stringify(ctx.payload)}${cagBlock}${ragBlock}`;
     const history = ChatStore.recentTurns(pid, 6);
 
     // Save user message to chat history
@@ -7184,7 +8153,8 @@ const AI = {
 
 function renderMarkdown(md) {
   const lines = esc(md).split('\n'); let html = '', list = null;
-  const inline = (s) => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*]+)\*/g, '$1<i>$2</i>');
+  const inline = (s) => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*]+)\*/g, '$1<i>$2</i>')
+    .replace(/\[\[([\w-]+)\]\]/g, '<button type="button" class="cite-chip" data-mem="$1" title="Open source memory item" aria-label="Open source memory item">' + icon('note', 'sm') + '</button>');
   const close = () => { if (list) { html += `</${list}>`; list = null; } };
   for (const raw of lines) {
     const l = raw.trimEnd();
@@ -7392,6 +8362,19 @@ const Sheets = {
       h('div', { style: { marginTop: '10px' } }, h('label', { class: 'lbl' }, 'Box Width & Padding (Auto-Fit)'), fitSeg),
       h('div', { style: { marginTop: '10px' } }, h('label', { class: 'lbl' }, 'Arrow Style'), arrowStyleSeg),
       h('div', { style: { marginTop: '10px' } }, h('label', { class: 'lbl' }, 'Magnetic Repulsion & Physics'), magnetRow),
+      h('div', { style: { marginTop: '14px', paddingTop: '12px', borderTop: '0.5px solid var(--sep)' } },
+        h('label', { class: 'lbl' }, 'Custom Styling'),
+        h('p', { class: 'help', style: { margin: '2px 0 8px' } }, 'Clears every custom block, connection, group and 3D layer color for this project. Semantic status colors are unaffected.'),
+        h('button', { class: 'btn', type: 'button', onclick: () => {
+          Store.commit('Reset all styling', (d) => {
+            for (const n of d.nodes) delete n.fillColor;
+            for (const e of d.edges) delete e.colorOverride;
+            for (const gr of d.groups) { delete gr.color; delete gr.shadow; }
+            if (d.metadata) delete d.metadata.layerColors;
+          });
+          Canvas.render(); Inspector.render();
+          Toast.show('All custom styling reset.', 'ok');
+        } }, 'Reset all styling')),
       memContainer,
       h('div', { style: { marginTop: '14px', paddingTop: '12px', borderTop: '0.5px solid var(--sep)' } }, h('label', { class: 'lbl' }, 'Gemini API key'), key, h('p', { class: 'help', style: { margin: '6px 0 0' } }, 'Kept in this browser session only and sent directly to Google. For production, route requests through a server proxy so keys never reach the browser.')),
       h('label', { class: 'check' }, remember, h('span', null, 'Remember the key on this device', h('br'), h('span', { class: 'help' }, 'Stores it in local storage. Leave off on shared computers.'))),
@@ -7498,6 +8481,7 @@ const Palette = {
       { label: 'Add decision', icon: 'note', run: () => { if (UI.sel.nodes.size === 1) Inspector.startAnnotation('decision'); else { Inspector.annForm = { kind: 'decision', target: null }; Inspector.render(); } }, ok: live },
       { label: 'Create module from selection', icon: 'cube', kbd: `⌥${MOD}G`, run: () => App.createModule(), ok: live && UI.sel.nodes.size > 0 },
       { label: 'Create group from selection', icon: 'group', kbd: `${MOD}G`, run: () => App.createGroup(), ok: live && UI.sel.nodes.size > 0 },
+      { label: 'Convert all groups to modules', icon: 'cube', run: () => App.convertAllGroupsToModules(), ok: live && !!(Store.graph && Store.graph.groups && Store.graph.groups.length > 0) },
       { label: 'Auto layout', icon: 'layout', kbd: '⇧A', run: () => Canvas.autoLayout(), ok: live },
       { label: 'Toggle magnetic repulsion', icon: 'magnet', kbd: 'M', run: () => App.toggleMagnetic(), ok: true },
       { label: 'Declutter / Repel overlapping blocks', icon: 'magnet', kbd: '⇧M', run: () => Canvas.runMagneticRepulsion(), ok: live },
@@ -7570,10 +8554,8 @@ const Palette = {
     const res = [];
     if (q && Store.graph) {
       const g = Store.graph; const idx = FB.index(g);
-      for (const n of g.nodes) {
-        const isMod = idx.moduleByNode.has(n.id);
-        const s = Math.max(FB.fuzzy(q, n.label), FB.fuzzy(q, n.description) * 0.5, FB.fuzzy(q, (n.tags || []).join(' ')) * 0.8, FB.fuzzy(q, n.type) * 0.5);
-        if (s > 0) res.push({ s, label: n.label, icon: isMod ? 'cube' : SHAPE_GLYPH[n.shape] || 'g_rect', sub: n.parent ? FB.modulePath(g, n.parent).map((m) => m.name).join(' / ') : (n.tags || []).join(', '), section: isMod ? 'Modules' : 'Blocks', run: () => Canvas.reveal(n.id) });
+      for (const r of FB.searchNodes(g, q)) {
+        res.push({ s: r.s, label: r.node.label, icon: r.isMod ? 'cube' : SHAPE_GLYPH[r.node.shape] || 'g_rect', sub: r.sub, section: r.isMod ? 'Modules' : 'Blocks', run: () => Canvas.reveal(r.node.id) });
       }
       for (const nt of g.notes) {
         const s = Math.max(FB.fuzzy(q, nt.title), FB.fuzzy(q, nt.body) * 0.5);
@@ -7685,6 +8667,69 @@ const IO = {
       this.importCompleteJSON(text);
     };
     f.click();
+  },
+  /** Extra #6: one module's subgraph + all memory attached to it and its children, as a single
+   * self-contained JSON file another FlowBlocks project can import. A JSON bundle (blobs inlined
+   * as base64) rather than a real .zip keeps this dependency-free, matching exportCompleteJSON. */
+  async exportModuleBundle(moduleId) {
+    try {
+      const g = Store.graph;
+      const mod = g.modules.find((m) => m.id === moduleId); if (!mod) return;
+      const nodeIds = new Set([mod.nodeId, ...g.nodes.filter((n) => FB.isDescendantOf(g, n.id, moduleId)).map((n) => n.id)]);
+      const nodes = FB.clone(g.nodes.filter((n) => nodeIds.has(n.id)));
+      const edges = FB.clone(g.edges.filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target)));
+      const modules = FB.clone(g.modules.filter((m) => nodeIds.has(m.nodeId)));
+      const groups = FB.clone(g.groups.filter((gr) => gr.nodeIds.every((id) => nodeIds.has(id))));
+      const allMemory = await Memory.listAll();
+      const memItems = allMemory.filter((it) => nodeIds.has(it.targetId));
+      const withBlobs = await Promise.all(memItems.map(async (it) => {
+        if (it.kind !== 'image' && it.kind !== 'pdf') return it;
+        const blob = await Memory.getBlob(it.id); if (!blob) return it;
+        const b64 = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
+        return Object.assign({}, it, { blobDataUrl: b64 });
+      }));
+      const bundle = { format: 'flowblocks.module_bundle', formatVersion: 1, exportedAt: new Date().toISOString(), module: { name: mod.name }, graph: { nodes, edges, modules, groups }, memory: withBlobs };
+      const name = `${FB.sanitizeId(mod.name).toLowerCase() || 'module'}.flowblocks-module.json`;
+      this.download(name, new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' }));
+      Toast.show(`Exported "${mod.name}" as a portable module.`, 'ok');
+    } catch (err) {
+      FB.log('ERROR', 'export_module_failed', { err: String(err && err.message || err) });
+      Toast.show('Failed to export this module.', 'error');
+    }
+  },
+  /** Imports a module bundle by grafting it in as a new top-level module of the live project
+   * (fresh ids throughout, so it never collides with what's already there) plus its memory. */
+  openModuleBundleFile() {
+    const f = h('input', { type: 'file', accept: '.json' });
+    f.onchange = async () => { const file = f.files[0]; if (!file) return; this.importModuleBundle(await file.text()); };
+    f.click();
+  },
+  async importModuleBundle(text) {
+    try {
+      const data = JSON.parse(text);
+      if (data.format !== 'flowblocks.module_bundle') { Toast.show('That file is not a FlowBlocks module bundle.', 'error'); return; }
+      const idMap = new Map();
+      const remap = (id) => { if (!id) return id; if (!idMap.has(id)) idMap.set(id, FB.uid(id.split('_')[0] || 'x')); return idMap.get(id); };
+      Store.commit(`Import module "${data.module.name}"`, (d) => {
+        for (const n of data.graph.nodes) { const nn = Object.assign({}, n, { id: remap(n.id), parent: n.parent ? remap(n.parent) : null }); delete nn.statusChangedAt; d.nodes.push(nn); }
+        for (const e of data.graph.edges) d.edges.push(Object.assign({}, e, { id: FB.uid('e'), source: remap(e.source), target: remap(e.target) }));
+        for (const m of data.graph.modules) d.modules.push(Object.assign({}, m, { id: remap(m.id), nodeId: remap(m.nodeId) }));
+        for (const gr of data.graph.groups) d.groups.push(Object.assign({}, gr, { id: remap(gr.id), parent: gr.parent ? remap(gr.parent) : null, parentGroupId: gr.parentGroupId ? remap(gr.parentGroupId) : null, nodeIds: gr.nodeIds.map(remap) }));
+      });
+      Canvas.ensurePositions(Store.graph); Canvas.sizeCache.clear(); Canvas.render();
+      let memCount = 0;
+      for (const it of data.memory || []) {
+        const targetId = remap(it.targetId); if (!targetId) continue;
+        if (it.kind === 'text') await Memory.addText(it.targetType, targetId, it.title, it.body, it.tags);
+        else if (it.kind === 'link') await Memory.addLink(it.targetType, targetId, it.title, it.url, it.tags);
+        else if (it.blobDataUrl) { const blob = await (await fetch(it.blobDataUrl)).blob(); await Memory.addBlob(it.targetType, targetId, it.kind, it.title, blob, it.tags); }
+        memCount++;
+      }
+      Toast.show(`Imported module "${data.module.name}" (${data.graph.nodes.length} blocks, ${memCount} memory item${memCount === 1 ? '' : 's'}).`, 'ok');
+    } catch (err) {
+      FB.log('ERROR', 'import_module_failed', { err: String(err && err.message || err) });
+      Toast.show('Could not import that module bundle.', 'error');
+    }
   },
   async importCompleteJSON(text) {
     try {
@@ -7827,7 +8872,7 @@ const IO = {
       if (!graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) throw new Error('This file is not a FlowBlocks GraphIR export.');
       const g = Object.assign(FB.emptyGraph(), graph);
       for (const k of ['groups', 'modules', 'notes']) if (!Array.isArray(g[k])) g[k] = [];
-      g.metadata = Object.assign({ classDefs: {}, unsupported: [], schema: 1 }, g.metadata || {});
+      g.metadata = Object.assign({ classDefs: {}, unsupported: [], schema: 2 }, g.metadata || {});
       g.project = Object.assign({}, g.project || {}, { id: FB.uid('prj'), updatedAt: Date.now() });
       g.project.name = (g.project.name || 'Imported system') + (Store.graph ? '' : '');
       const rec = { id: g.project.id, name: g.project.name, updatedAt: Date.now(), graph: g, versions: Array.isArray(data.versions) ? data.versions : [], headVersionId: data.headVersionId || null, viewports: data.viewports || {} };
@@ -7842,7 +8887,7 @@ const IO = {
       await Home.createFromGraph(g);
     } else {
       if (Store.graph.nodes.length) Store.saveVersion('Before import', '', true);
-      const next = FB.reconcile(Store.graph, r.graph);
+      const next = FB.placeNewNodes(FB.reconcile(Store.graph, r.graph));
       UI.ctx = null;
       App.replaceGraph('Import Mermaid', next);
       requestAnimationFrame(() => Canvas.fit(true));
@@ -7906,7 +8951,7 @@ const Home = {
     // migrate / harden
     const g = rec.graph;
     for (const k of ['nodes', 'edges', 'groups', 'modules', 'notes']) if (!Array.isArray(g[k])) g[k] = [];
-    g.board = g.board || { direction: 'LR' }; g.metadata = Object.assign({ classDefs: {}, unsupported: [], schema: 1 }, g.metadata || {});
+    g.board = g.board || { direction: 'LR' }; g.metadata = Object.assign({ classDefs: {}, unsupported: [], schema: 2 }, g.metadata || {});
     UI.mode = { kind: 'live' }; UI.ctx = null; UI.sel = { nodes: new Set(), edges: new Set(), group: null };
     for (const m of [Canvas.els, Canvas.edgeEls, Canvas.labelEls, Canvas.frameEls]) { for (const el of m.values()) el.remove(); m.clear(); }
     $('#home').classList.add('hidden'); $('#editor-shell').classList.remove('hidden');
@@ -7929,6 +8974,7 @@ const Home = {
 const View3D = {
   on: false, busy: false, ready: false, mode: 'layers', motion: true, reduce: false,
   U: 0.01, GAP: 1.6, FOV: 34,
+  prefs: { gap: 1.6, particleSpeed: 0.9, plateOpacity: 1, lighting: 'soft' },
   THREE_URL: 'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js',
   ANIME_URL: 'https://cdn.jsdelivr.net/npm/animejs@4.5.0/dist/bundles/anime.umd.min.js',
   objs: new Map(), edgeObjs: new Map(), frameObjs: new Map(), layerObjs: new Map(),
@@ -7996,6 +9042,7 @@ const View3D = {
     if (!this.on) return;
     const o = opts || {};
     if (this.busy && !o.instant) return;
+    if (this.tour.playing || this.tour.order.length) this.tourStop();
     this.busy = true;
     this.saveState();
     Canvas.stage.classList.remove('v3d-live');
@@ -8061,7 +9108,7 @@ const View3D = {
     this.points = null; this.particles = [];
 
     this.ray = new T.Raycaster(); this.ndc = new T.Vector2();
-    this.hud = this.buildHud(); host.append(this.hud.top, this.hud.info, this.hud.sr);
+    this.hud = this.buildHud(); host.append(this.hud.top, this.hud.prefsPanel, this.hud.info, this.hud.sr);
 
     this.initMotion(A);
     this.bindInput();
@@ -8100,6 +9147,13 @@ const View3D = {
 
   /* ---------------- theme ---------------- */
   css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); },
+  // user-chosen colors (fillColor/colorOverride/layerColors) may be a design-token reference
+  // like "var(--red)" (theme-adaptive) or a literal hex from the custom picker — normalize both.
+  resolveColor(v) {
+    if (!v) return null;
+    const m = /^var\((--[\w-]+)\)$/.exec(String(v).trim());
+    return this.parseColor(m ? (this.css(m[1]) || '#000000') : v).hex;
+  },
   parseColor(str) {
     const c = this._cc || (this._cc = document.createElement('canvas').getContext('2d'));
     c.fillStyle = '#000'; c.fillStyle = str || '#000';
@@ -8126,9 +9180,29 @@ const View3D = {
     this.font = font || '-apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", system-ui, sans-serif';
     this.renderer.setClearColor(new this.T.Color(th.canvas), 1);
     this.scene.fog = new this.T.Fog(new this.T.Color(th.canvas), 60, 260);
-    this.hemi.intensity = th.dark ? 0.75 : 0.95;
     this.hemi.groundColor = new this.T.Color(th.dark ? '#101014' : '#b8b8c4');
+    this.applyLighting();
     this.layerPalette = [th.accent, th.indigo, th.orange, th.green, th.teal, th.red, th.yellow, th.label3];
+  },
+  /** Pull metadata.view3dPrefs into live state. Cheap — safe to call every sync(). */
+  refreshPrefs() {
+    const p = (Store.graph && Store.graph.metadata && Store.graph.metadata.view3dPrefs) || {};
+    const prefs = {
+      gap: typeof p.gap === 'number' ? FB.clamp(p.gap, 0.6, 4) : 1.6,
+      particleSpeed: typeof p.particleSpeed === 'number' ? FB.clamp(p.particleSpeed, 0.1, 3) : 0.9,
+      plateOpacity: typeof p.plateOpacity === 'number' ? FB.clamp(p.plateOpacity, 0.2, 2.5) : 1,
+      lighting: p.lighting === 'dramatic' ? 'dramatic' : 'soft',
+    };
+    const changed = !this.prefs || prefs.lighting !== this.prefs.lighting;
+    this.prefs = prefs; this.GAP = prefs.gap;
+    if (changed && this.th) this.applyLighting();
+  },
+  /** Hemisphere fill + directional key light intensity for the current lighting preset. */
+  applyLighting() {
+    if (!this.hemi || !this.th) return;
+    const dark = this.th.dark;
+    if (this.prefs.lighting === 'dramatic') { this.hemi.intensity = dark ? 0.4 : 0.55; this.key.intensity = 1.5; }
+    else { this.hemi.intensity = dark ? 0.75 : 0.95; this.key.intensity = 0.7; }
   },
   themeChanged() {
     if (!this.ready) return;
@@ -8190,10 +9264,10 @@ const View3D = {
     return rig;
   },
   fit(ids) { if (this.on) this.scope.methods.fly(this.fitRig(this.modeAngles(), ids), 800); },
-  flyTo(id) {
+  flyTo(id, ms) {
     const o = this.objs.get(id); if (!o) return;
     const a = this.modeAngles();
-    this.scope.methods.fly({ theta: a.theta, phi: a.phi, radius: Math.max(4, o.w * 4.5), tx: o.tgt.x, ty: o.tgt.level * this.GAP, tz: -o.tgt.y }, 800);
+    this.scope.methods.fly({ theta: a.theta, phi: a.phi, radius: Math.max(4, o.w * 4.5), tx: o.tgt.x, ty: o.tgt.level * this.GAP, tz: -o.tgt.y }, ms || 800);
   },
   applyCamera() {
     this.applyCameraTo(this.camera);
@@ -8252,6 +9326,7 @@ const View3D = {
   },
   sync(snap) {
     const D = Canvas.D, vm = Canvas.vm; if (!D || !vm) return;
+    this.refreshPrefs();
     const input = this.depthInput(); const idx = input.idx;
     const focus = UI.sel.nodes.size ? [...UI.sel.nodes][0] : null;
     const res = FB.depth.compute(input, this.mode, { focusId: focus });
@@ -8268,10 +9343,11 @@ const View3D = {
       const lvl = res.level.has(id) ? res.level.get(id) : 0; const fd = res.fade.has(id) ? res.fade.get(id) : 1;
       o.tgt.x = p.x * this.U; o.tgt.y = -p.y * this.U; o.tgt.level = lvl; o.tgt.fade = fd;
       if (snap || !o.init) { o.cur.x = o.tgt.x; o.cur.y = o.tgt.y; o.cur.level = snap ? lvl : 0; o.cur.fade = snap ? fd : 0; o.init = true; }
-      o.status = n.status || ''; o.diff = st; o.isModule = !!mod;
+      o.status = n.status || ''; o.diff = st; o.isModule = !!mod; o.fillColor = this.resolveColor(n.fillColor) || '';
       o.sel = UI.sel.nodes.has(id); o.dim = UI.highlight.size > 0 && !UI.highlight.has(id);
       const w = p.w * this.U, hh = p.h * this.U;
-      const sig = JSON.stringify([n.label, n.shape, n.type, n.status, (n.tags || []).slice(0, 2), p.w, p.h, st, kids, !!mod, n.scale || 1, this.th.dark, Settings.get('canvasFontSize')]);
+      const extN = (Canvas.externalByNode && Canvas.externalByNode.get(id) || []).length;
+      const sig = JSON.stringify([n.label, n.shape, n.type, n.status, (n.tags || []).slice(0, 2), p.w, p.h, st, kids, !!mod, n.scale || 1, this.th.dark, Settings.get('canvasFontSize'), extN]);
       if (o.sig !== sig) { o.sig = sig; o.w = w; o.h = hh; this.buildNodeVisual(o, n, p, { st, mod, kids }); }
       o.label = n.label;
     }
@@ -8324,7 +9400,7 @@ const View3D = {
     if (o.lineMat && !o.outline) o.lineMat.dispose();
     o.depth = x.mod ? 0.5 : n.shape === 'cylinder' ? 0.46 : 0.24; // databases stand taller, modules thicker
     const geo = this.shapeGeometry(n.shape, o.w, o.h, o.depth);
-    o.bodyMat = new T.MeshStandardMaterial({ color: new T.Color(th.dark ? th.surface : th.surface), roughness: 0.62, metalness: th.dark ? 0.18 : 0.04, transparent: true, emissive: new T.Color('#000000') });
+    o.bodyMat = new T.MeshStandardMaterial({ color: new T.Color(this.resolveColor(n.fillColor) || th.surface), roughness: 0.62, metalness: th.dark ? 0.18 : 0.04, transparent: true, emissive: new T.Color('#000000') });
     o.body = new T.Mesh(geo, o.bodyMat); o.body.userData.id = o.id;
     o.lineMat = new T.LineBasicMaterial({ color: new T.Color(th.sep), transparent: true });
     // outlines cost one draw call per block: dropped above 400 blocks, selection still shows as a body tint
@@ -8348,6 +9424,8 @@ const View3D = {
     if (n.status) meta.push(n.status);
     if (n.type && !x.mod) meta.push(n.type);
     (n.tags || []).slice(0, 2).forEach((t) => meta.push('#' + t));
+    const ext = Canvas.externalByNode && Canvas.externalByNode.get(n.id);
+    if (ext && ext.length) meta.push(`↗ ${ext.length} external`);
     g.font = `600 ${fs}px ${this.font}`;
     const words = String(n.label || '').split(/\s+/); const lines = [];
     for (const para of String(n.label || '').split('\n')) {
@@ -8411,12 +9489,12 @@ const View3D = {
     for (const f of Canvas.frames || []) {
       seen.add(f.key);
       const members = f.kind === 'module' ? (Canvas.vm.frames.find((x) => x.moduleId === f.id) || { members: [] }).members : ((Canvas.D.g.groups.find((x) => x.id === f.id) || { nodeIds: [] }).nodeIds);
-      const sig = JSON.stringify([f.name, f.kind, Math.round(f.rect.w), Math.round(f.rect.h), th.dark]);
+      const sig = JSON.stringify([f.name, f.kind, Math.round(f.rect.w), Math.round(f.rect.h), th.dark, this.prefs.plateOpacity]);
       let o = this.frameObjs.get(f.key);
       if (!o || o.sig !== sig) {
         if (o) this.disposeGroup(o.grp);
         const col = f.kind === 'module' ? th.accent : th.label3;
-        const grp = this.slab(f.rect.w * this.U, f.rect.h * this.U, col, th.dark ? 0.07 : 0.05);
+        const grp = this.slab(f.rect.w * this.U, f.rect.h * this.U, col, (th.dark ? 0.07 : 0.05) * this.prefs.plateOpacity);
         const lbl = this.textPlane(f.name, col, 0.2, 600); lbl.position.set(-f.rect.w * this.U / 2 + 0.14, f.rect.h * this.U / 2 - 0.18, 0.01);
         grp.add(lbl); this.framesG.add(grp);
         o = { grp, sig, members: [] }; this.frameObjs.set(f.key, o);
@@ -8428,9 +9506,11 @@ const View3D = {
   syncLayers() {
     const res = this.result; const want = res && res.mode === 'layers' ? res.layers : [];
     const seen = new Set();
+    const layerColors = (Store.graph && Store.graph.metadata && Store.graph.metadata.layerColors) || {};
     want.forEach((l, i) => {
       const key = `${i}:${l.name}`; seen.add(key);
-      const color = this.layerPalette[i % this.layerPalette.length];
+      const override = this.resolveColor(layerColors[`${res.key}:${l.name}`]);
+      const color = override || this.layerPalette[i % this.layerPalette.length];
       let o = this.layerObjs.get(key);
       const sig = JSON.stringify([color, this.th.dark]);
       if (!o || o.sig !== sig) {
@@ -8453,8 +9533,10 @@ const View3D = {
       if (!this.objs.has(de.source) || !this.objs.has(de.target)) continue;
       const st = D.status.get(de.edgeId) || '';
       const sel = UI.sel.edges.has(de.edgeId) || (UI.sel.nodes.has(de.source) || UI.sel.nodes.has(de.target));
-      const color = st === 'added' ? th.green : st === 'removed' ? th.red : st === 'modified' ? th.orange : sel ? th.accent : th.edge;
-      list.push({ key: de.id, edgeId: de.edgeId, source: de.source, target: de.target, head: e.head, bidir: e.bidir, stroke: e.stroke, color, st, sel });
+      const overrideColor = !st && !sel ? this.resolveColor(e.colorOverride) : null;
+      const override = !!overrideColor;
+      const color = st === 'added' ? th.green : st === 'removed' ? th.red : st === 'modified' ? th.orange : sel ? th.accent : (overrideColor || th.edge);
+      list.push({ key: de.id, edgeId: de.edgeId, source: de.source, target: de.target, head: e.head, bidir: e.bidir, stroke: e.stroke, color, st, sel, override });
     }
     this.edgeList = list;
     this.edgeMode = list.length > 320 ? 'lines' : 'tubes';
@@ -8486,7 +9568,7 @@ const View3D = {
       if (x.st === 'removed') continue;
       const src = this.objs.get(x.source);
       if (src && src.status === 'blocked') continue; // flow stops at blocked blocks
-      for (let i = 0; i < per; i++) parts.push({ key: x.key, t: (i / per + Math.random() * 0.15) % 1, color: new T.Color(x.st ? x.color : (x.sel ? this.th.accent : this.th.teal)) });
+      for (let i = 0; i < per; i++) parts.push({ key: x.key, t: (i / per + Math.random() * 0.15) % 1, color: new T.Color(x.st ? x.color : (x.sel ? this.th.accent : (x.override ? x.color : this.th.teal))) });
     }
     const n = Math.min(parts.length, 1600);
     this.particles = parts.slice(0, n);
@@ -8585,7 +9667,7 @@ const View3D = {
       o.bodyMat.emissiveIntensity = th.dark ? ei : ei * 0.35;
       // tint the body itself: emissive alone vanishes on light surfaces
       const tint = o.diff ? 0.42 : o.status === 'blocked' ? 0.34 : o.sel ? 0.16 : em && !o.isModule ? 0.18 : 0;
-      o.bodyMat.color.set(th.surface); if (em && tint) o.bodyMat.color.lerp(this._tmpC.set(em), tint);
+      o.bodyMat.color.set(o.fillColor || th.surface); if (em && tint) o.bodyMat.color.lerp(this._tmpC.set(em), tint);
     }
     // frames sit just under their lowest member
     for (const f of this.frameObjs.values()) {
@@ -8601,8 +9683,8 @@ const View3D = {
       for (const id of l.ids || []) { const o = this.objs.get(id); if (!o) continue; x1 = Math.min(x1, o.cur.x - o.w / 2); x2 = Math.max(x2, o.cur.x + o.w / 2); y1 = Math.min(y1, o.cur.y - o.h / 2); y2 = Math.max(y2, o.cur.y + o.h / 2); }
       if (!Number.isFinite(x1)) { l.grp.visible = false; continue; }
       const pad = 0.45; const w = x2 - x1 + pad * 2, hh = y2 - y1 + pad * 2 + 0.35;
-      const sk = `${w.toFixed(2)}|${hh.toFixed(2)}`;
-      if (l.slabKey !== sk) { if (l.slab) { l.grp.remove(l.slab); this.disposeGroup(l.slab); } l.slab = this.slab(w, hh, l.color, th.dark ? 0.08 : 0.06); l.grp.add(l.slab); l.slabKey = sk; }
+      const sk = `${w.toFixed(2)}|${hh.toFixed(2)}|${this.prefs.plateOpacity}`;
+      if (l.slabKey !== sk) { if (l.slab) { l.grp.remove(l.slab); this.disposeGroup(l.slab); } l.slab = this.slab(w, hh, l.color, (th.dark ? 0.08 : 0.06) * this.prefs.plateOpacity); l.grp.add(l.slab); l.slabKey = sk; }
       l.slab.position.set((x1 + x2) / 2, (y1 + y2) / 2 + 0.17, 0);
       l.label.position.set(x1 - pad + 0.12, y2 + pad + 0.1, 0.01);
       l.grp.position.z = (l.level || 0) * this.GAP * this.lift.v - 0.015;
@@ -8618,7 +9700,7 @@ const View3D = {
       const pos = this.points.geometry.attributes.position; const arr = pos.array;
       this.particles.forEach((p, i) => {
         const cv = this.curves.get(p.key); if (!cv) { arr[i * 3 + 2] = -9999; return; }
-        if (flowing) p.t = (p.t + dt * 0.9 / Math.max(0.6, cv.getLength())) % 1;
+        if (flowing) p.t = (p.t + dt * this.prefs.particleSpeed / Math.max(0.6, cv.getLength())) % 1;
         const v = cv.getPoint(p.t); arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z;
       });
       pos.needsUpdate = true;
@@ -8726,11 +9808,79 @@ const View3D = {
     if (e.key === '!' || (e.shiftKey && e.code === 'Digit1')) { e.preventDefault(); this.fit(UI.sel.nodes.size ? new Set(UI.sel.nodes) : null); return true; }
     if (k === 'e' && !e.shiftKey) { e.preventDefault(); Toast.show('Resize works in 2D. Press D to switch.'); return true; }
     if (k === 'p' && !e.shiftKey) { e.preventDefault(); this.toggleMotion(); return true; }
+    if (e.key === 'Escape' && this.tour.playing) { e.preventDefault(); this.tourStop(); return true; }
     if (e.key === 'Escape' && !Menu.el && !UI.editMode && UI.mode.kind === 'live' && $('#ai-sheet').classList.contains('hidden') && !UI.sel.nodes.size && !UI.sel.edges.size && !UI.sel.group && !UI.ctx) { e.preventDefault(); this.exit(); return true; }
     if (e.key === 'Enter' && UI.sel.nodes.size === 1 && e.target === this.canvas) { e.preventDefault(); this.exit({ focusId: [...UI.sel.nodes][0] }); return true; }
     return false;
   },
   toggleMotion() { this.motion = !this.motion; this.renderHud(); this.requestRender(); Toast.show(this.motion ? '3D motion on' : '3D motion paused'); },
+
+  /* ---------------- playback (guided tour) ---------------- */
+  tour: { playing: false, idx: 0, order: [], speed: 1, saved: null, timer: null },
+  /** Default tour order: FB.depth's own flowRank (topological, cycle-safe), or metadata.tourOrder when set. */
+  buildTourOrder() {
+    const input = this.depthInput();
+    const ids = input.nodes.map((n) => n.id);
+    const custom = Store.graph.metadata && Store.graph.metadata.tourOrder;
+    if (Array.isArray(custom) && custom.length) {
+      const idSet = new Set(ids);
+      const ordered = custom.filter((id) => idSet.has(id));
+      for (const id of ids) if (!ordered.includes(id)) ordered.push(id);
+      return ordered;
+    }
+    const rank = FB.depth.flowRank(ids, input.edges);
+    return ids.slice().sort((a, b) => (rank.get(a) || 0) - (rank.get(b) || 0));
+  },
+  tourPlay() {
+    if (!this.tour.playing) {
+      this.tour.order = this.buildTourOrder();
+      if (!this.tour.order.length) { Toast.show('Nothing to tour — no blocks in view.'); return; }
+      this.tour.saved = { nodes: new Set(UI.sel.nodes), edges: new Set(UI.sel.edges) };
+      if (this.tour.idx >= this.tour.order.length) this.tour.idx = 0;
+    }
+    this.tour.playing = true;
+    this.renderHud();
+    this._tourGoto(this.tour.idx, true);
+  },
+  tourPause() {
+    this.tour.playing = false;
+    if (this.tour.timer) { clearTimeout(this.tour.timer); this.tour.timer = null; }
+    this.renderHud();
+  },
+  tourStop() {
+    this.tourPause();
+    this.tour.idx = 0; this.tour.order = [];
+    if (this.tour.saved) { UI.sel.nodes = this.tour.saved.nodes; UI.sel.edges = this.tour.saved.edges; this.tour.saved = null; Canvas.render(); App.selectionChanged(); }
+    this.renderHud();
+  },
+  tourStep(dir) {
+    if (!this.tour.order.length) this.tour.order = this.buildTourOrder();
+    if (!this.tour.order.length) return;
+    this.tour.playing = false; if (this.tour.timer) { clearTimeout(this.tour.timer); this.tour.timer = null; }
+    this._tourGoto(FB.clamp(this.tour.idx + dir, 0, this.tour.order.length - 1), true);
+  },
+  tourSeek(idx) {
+    if (!this.tour.order.length) return;
+    this._tourGoto(FB.clamp(idx, 0, this.tour.order.length - 1), true);
+  },
+  tourSetSpeed(v) { this.tour.speed = v; this.renderHud(); },
+  _tourGoto(idx, fly) {
+    this.tour.idx = idx;
+    const id = this.tour.order[idx]; if (!id) return;
+    Canvas.select([id], false); // reuses the existing selection highlight + Inspector/AI/MM sync
+    if (fly) this.flyTo(id, Math.max(150, 800 / this.tour.speed));
+    this.renderHud();
+    if (this.tour.playing) this._tourSchedule();
+  },
+  _tourSchedule() {
+    if (this.tour.timer) clearTimeout(this.tour.timer);
+    const dwell = Math.max(400, 1500 / this.tour.speed);
+    this.tour.timer = setTimeout(() => {
+      if (!this.tour.playing) return;
+      if (this.tour.idx + 1 >= this.tour.order.length) { this.tourStop(); Toast.show('Tour complete'); return; }
+      this._tourGoto(this.tour.idx + 1, true);
+    }, dwell);
+  },
 
   /* ---------------- HUD ---------------- */
   buildHud() {
@@ -8739,28 +9889,90 @@ const View3D = {
     FB.depth.MODES.forEach((m, i) => seg.append(h('button', { type: 'button', 'data-mode': m, 'aria-pressed': 'false', title: `${names[m]} (${i + 1})`, onclick: () => this.setMode(m) }, names[m], h('kbd', null, String(i + 1)))));
     const btn = (ic, label, fn, extra) => { const b = h('button', Object.assign({ class: 'icon-btn', type: 'button', 'aria-label': label, title: label, onclick: fn }, extra || {})); b.innerHTML = icon(ic, 'sm'); return b; };
     const motion = btn('sparkle', 'Pause flow motion (P)', () => this.toggleMotion(), { 'aria-pressed': 'true' });
+    const prefsBtn = btn('gear', 'Display preferences', () => { const open = prefsPanel.classList.toggle('hidden'); prefsBtn.setAttribute('aria-pressed', String(!open)); prefsBtn.classList.toggle('on', !open); }, { 'aria-pressed': 'false' });
     const actions = h('div', { class: 'v3d-actions', role: 'toolbar', 'aria-label': '3D actions' },
-      btn('fit', 'Fit (\u21e71)', () => this.fit()), motion,
+      btn('fit', 'Fit (\u21e71)', () => this.fit()), motion, prefsBtn,
       btn('share', 'Snapshot PNG', () => this.snapshot()), btn('cube', 'Export GLB 3D model', () => this.exportGLB()),
       btn('collapse', 'Back to 2D (D)', () => this.exit()));
     const top = h('div', { class: 'v3d-hud' }, seg, actions);
+
+    const prefRow = (label, min, max, step, get, onInput) => {
+      const val = get(); const val$ = h('span', { class: 'v3d-pref-val' }, String(val));
+      const slider = h('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(val), 'aria-label': label });
+      slider.addEventListener('input', () => { val$.textContent = slider.value; onInput(parseFloat(slider.value)); });
+      return h('label', null, h('span', { class: 'v3d-pref-lbl' }, label, val$), slider);
+    };
+    const patch = (fn) => Store.patchMetadata((m) => { m.view3dPrefs = Object.assign({ gap: 1.6, particleSpeed: 0.9, plateOpacity: 1, lighting: 'soft' }, m.view3dPrefs); fn(m.view3dPrefs); });
+    const lightingSeg = Inspector.seg([['soft', 'Soft'], ['dramatic', 'Dramatic']], this.prefs.lighting, (v) => {
+      patch((p) => { p.lighting = v; });
+      $$('button', lightingSeg).forEach((b, i) => b.setAttribute('aria-pressed', ['soft', 'dramatic'][i] === v ? 'true' : 'false'));
+    });
+    const prefsPanel = h('div', { class: 'v3d-prefs hidden' },
+      prefRow('Layer gap', 0.6, 4, 0.1, () => this.prefs.gap, (v) => patch((p) => { p.gap = v; })),
+      prefRow('Flow particle speed', 0.1, 3, 0.1, () => this.prefs.particleSpeed, (v) => patch((p) => { p.particleSpeed = v; })),
+      prefRow('Plate opacity', 0.2, 2.5, 0.1, () => this.prefs.plateOpacity, (v) => patch((p) => { p.plateOpacity = v; })),
+      h('label', null, h('span', { class: 'v3d-pref-lbl' }, 'Lighting'), lightingSeg));
+
     const title = h('span'); const fps = h('span', { 'aria-hidden': 'true' }, '');
     const text = h('p', { 'aria-live': 'polite' }); const legend = h('div', { class: 'v3d-legend' });
     const hint = h('div', { class: 'v3d-hint' }, 'Drag orbit \u00b7 Shift/right-drag pan \u00b7 Scroll zoom \u00b7 Double-click edits in 2D');
     const info = h('div', { class: 'v3d-info' }, h('h3', null, title, fps), text, legend, hint);
     const sr = h('ul', { class: 'sr-only', 'aria-label': 'Blocks in 3D view' });
-    return { top, seg, motion, info, title, fps, text, legend, sr };
+
+    /* ---- playback transport ---- */
+    const tourPlayBtn = btn('play', 'Play tour', () => { if (this.tour.playing) this.tourPause(); else this.tourPlay(); });
+    const tourScrub = h('input', { type: 'range', min: '0', max: '0', step: '1', value: '0', 'aria-label': 'Tour position', disabled: true });
+    tourScrub.addEventListener('input', () => this.tourSeek(parseInt(tourScrub.value, 10)));
+    const tourLabel = h('span', { class: 'v3d-tour-lbl' }, 'Tour');
+    const tourSpeedSeg = Inspector.seg([['0.5', '0.5\u00d7'], ['1', '1\u00d7'], ['2', '2\u00d7']], '1', (v) => {
+      this.tourSetSpeed(parseFloat(v));
+      $$('button', tourSpeedSeg).forEach((b, i) => b.setAttribute('aria-pressed', ['0.5', '1', '2'][i] === v ? 'true' : 'false'));
+    });
+    const tour = h('div', { class: 'v3d-tour', role: 'group', 'aria-label': 'Playback tour' },
+      btn('chevL', 'Previous stop', () => this.tourStep(-1)), tourPlayBtn, btn('chevR', 'Next stop', () => this.tourStep(1)),
+      tourLabel, tourScrub, tourSpeedSeg);
+    top.append(tour);
+
+    return { top, seg, motion, prefsPanel, info, title, fps, text, legend, sr, tourPlayBtn, tourScrub, tourLabel, tourSpeedSeg };
   },
   renderHud() {
     if (!this.hud) return;
     const H = this.hud; const th = this.th; const res = this.result;
     $$('button', H.seg).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === this.mode)));
     H.motion.setAttribute('aria-pressed', String(this.motion)); H.motion.classList.toggle('on', this.motion);
+    H.tourPlayBtn.innerHTML = icon(this.tour.playing ? 'pause' : 'play', 'sm');
+    H.tourPlayBtn.setAttribute('aria-label', this.tour.playing ? 'Pause tour' : 'Play tour');
+    H.tourPlayBtn.title = this.tour.playing ? 'Pause tour' : 'Play tour';
+    H.tourPlayBtn.classList.toggle('on', this.tour.playing);
+    const n = this.tour.order.length;
+    H.tourScrub.min = '0'; H.tourScrub.max = String(Math.max(0, n - 1)); H.tourScrub.value = String(this.tour.idx);
+    H.tourScrub.disabled = n < 2;
+    H.tourLabel.textContent = n ? `Stop ${this.tour.idx + 1} of ${n}` : 'Tour';
     H.title.textContent = ({ flat: 'Flat', layers: 'Layers', impact: 'Impact', diff: 'Diff' }[this.mode]) + (this.autoDiff ? ' \u00b7 auto' : '');
     H.text.textContent = res ? res.info : '';
     H.legend.innerHTML = '';
-    const item = (color, text) => H.legend.append(h('span', null, h('i', { style: { background: color } }), text));
-    if (res && res.mode === 'layers') res.layers.forEach((l, i) => item(this.layerPalette[i % this.layerPalette.length], `${l.name} (${l.ids.length})`));
+    const item = (color, text, onPick, onReset) => H.legend.append(h('span', null,
+      h('i', {
+        style: { background: color, cursor: onPick ? 'pointer' : '' },
+        title: onPick ? `${text} — click to set a custom color` : '',
+        onclick: onPick ? (ev) => {
+          const picker = h('input', { type: 'color', value: /^#/.test(color) ? color : '#0071e3', style: { position: 'fixed', left: `${ev.clientX}px`, top: `${ev.clientY}px`, width: '1px', height: '1px', opacity: '0', pointerEvents: 'none' } });
+          document.body.append(picker);
+          picker.addEventListener('input', () => onPick(picker.value));
+          picker.addEventListener('change', () => picker.remove());
+          picker.click();
+        } : null
+      }),
+      text,
+      onReset ? h('button', { class: 'icon-btn', style: { width: '16px', height: '16px', marginLeft: '2px' }, 'aria-label': `Reset ${text} color`, title: 'Reset to default color', onclick: (ev) => { ev.stopPropagation(); onReset(); }, html: icon('x', 'sm') }) : null));
+    if (res && res.mode === 'layers') res.layers.forEach((l, i) => {
+      const lk = `${res.key}:${l.name}`;
+      const layerColors = (Store.graph.metadata && Store.graph.metadata.layerColors) || {};
+      const override = this.resolveColor(layerColors[lk]);
+      item(override || this.layerPalette[i % this.layerPalette.length], `${l.name} (${l.ids.length})`,
+        (v) => Store.patchMetadata((m) => { m.layerColors = Object.assign({}, m.layerColors, { [lk]: v }); }),
+        override ? () => Store.patchMetadata((m) => { if (m.layerColors) delete m.layerColors[lk]; }) : null);
+    });
     else if (res && res.mode === 'diff') { item(th.green, 'Added'); item(th.orange, 'Changed'); item(th.red, 'Removed'); }
     else if (res && res.mode === 'impact') { item(th.accent, 'Focus + downstream rise'); item(th.label3, 'Upstream / unrelated fade'); }
     item(th.teal, 'Flow'); item(th.red, 'Blocked stops flow');
@@ -8957,6 +10169,7 @@ async function boot() {
   Canvas.init(); MM.init(); AI.init(); Palette.init();
   Store.on((evt) => App.onStore(evt));
   document.addEventListener('keydown', onKey);
+  document.addEventListener('click', (e) => { const chip = e.target.closest('.cite-chip'); if (chip) AI.revealCitation(chip.dataset.mem); });
   document.addEventListener('keyup', (e) => { if (e.key === ' ') { Canvas.spaceDown = false; Canvas.stage.classList.remove('space'); } });
   window.addEventListener('blur', () => { Canvas.spaceDown = false; Canvas.stage.classList.remove('space'); });
   window.addEventListener('beforeunload', () => { if (Store.persist.flush) Store.persist.flush(); });
@@ -8976,6 +10189,7 @@ async function boot() {
     Menu.open(e.currentTarget, [
       { label: 'Auto layout', kbd: '⇧A', fn: () => Canvas.autoLayout() },
       { label: 'Declutter / Repel overlapping blocks', kbd: '⇧M', fn: () => Canvas.runMagneticRepulsion() },
+      { label: 'Convert all groups to modules', fn: () => App.convertAllGroupsToModules() },
       { sep: true },
       { section: 'Spacing & Scale' },
       { label: 'Expand diagram spacing (1.25x)', fn: () => App.scaleDiagram(1.25) },
@@ -8996,6 +10210,8 @@ async function boot() {
     btnMag.onclick = () => App.toggleMagnetic();
   }
   $('#btn-edit-mode').onclick = () => App.toggleEditMode();
+  const btnG2M = $('#btn-groups-to-modules');
+  if (btnG2M) btnG2M.onclick = () => App.convertAllGroupsToModules();
   $('#btn-3d').onclick = () => View3D.toggle();
   $('#btn-export').onclick = (e) => Menu.open(e.currentTarget, [
     { section: 'Export' }, { label: 'Copy Mermaid', fn: () => IO.copyMermaid() }, { label: 'Download .mmd', fn: () => IO.downloadMermaid() },
@@ -9004,6 +10220,7 @@ async function boot() {
     ...(View3D.on ? [{ sep: true }, { section: '3D' }, { label: '3D snapshot (PNG)', fn: () => View3D.snapshot() }, { label: '3D model (GLB)', fn: () => View3D.exportGLB() }] : []),
     { sep: true }, { section: 'Import' }, { label: 'Paste Mermaid…', fn: () => Sheets.importMermaid() }, { label: 'Open file…', fn: () => IO.openFile(false) },
     { label: 'Restore complete backup (JSON)…', fn: () => IO.openCompleteFile() },
+    { label: 'Import module bundle…', fn: () => IO.openModuleBundleFile() },
     { label: 'Generate with AI…', fn: () => Sheets.generate() }]);
   $('#btn-settings').onclick = () => Sheets.settings();
   $('#btn-search').onclick = () => Palette.open(true);
@@ -9041,6 +10258,7 @@ async function boot() {
   if (last && all.some((p) => p.id === last)) await Home.open(last);
   else if (!all.length) await Home.create('Learning intervention flow', FB.EXAMPLE);
   else await Home.show();
+  App.updateGroupsToModulesBtn();
 }
 document.addEventListener('DOMContentLoaded', () => { boot().catch((err) => { FB.log('ERROR', 'boot_failed', { err: String(err && err.stack || err) }); Toast.show('FlowBlocks failed to start. Reload the page.', 'error'); }); });
 
