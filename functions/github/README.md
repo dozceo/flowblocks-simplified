@@ -82,9 +82,12 @@ APP_BASE_URL=https://your-deployed-hosting-url
 - `githubListRepositories` / `githubListBranches` (`onCall`): list repos/branches accessible to an
   installation the caller owns.
 - `githubAnalyzeRepository` (`onCall`, metered): fetches a structural snapshot (file tree + a
-  capped, prioritized set of file contents — never a full clone), runs the deterministic
-  `analyzer.js` heuristics, converts the result to a GraphIR fragment via `graphir.js`, and
-  returns both plus a `defaultInclude` map for the import-preview screen.
+  broad, capped set of file contents sampled across every directory — never a full clone), then
+  tries `aiAnalyzer.js` (reuses the `GEMINI_API_KEY` secret already used by `aiGateway`) to
+  propose the architecture; on any AI failure it automatically falls back to the deterministic
+  `analyzer.js` heuristics instead. Either path converts to a GraphIR fragment via `graphir.js`
+  and returns it plus a `defaultInclude` map for the import-preview screen. The response's
+  `meta.aiAssisted` flag says which path actually ran.
 
 ## Data model
 

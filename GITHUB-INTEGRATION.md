@@ -25,10 +25,14 @@ reference to where each block came from.**
    files per candidate directory) — never the whole repository. Large repositories are handled
    gracefully: analysis covers the highest-signal files first and shows a "Large repository
    detected" notice rather than failing or timing out.
-4. **Deterministic analysis, not AI guessing.** A rule-based analyzer classifies directories,
-   reads dependency manifests, and samples a few imports per directory to build a normalized
-   intermediate representation (RepoIR) — every proposed block carries a confidence score and the
-   evidence behind it. No AI model is in this loop; nothing here is invented.
+4. **AI-assisted analysis, with a deterministic fallback.** The Gemini model already configured
+   for FlowBlocks' AI features reads the file tree and a broad sample of source excerpts and
+   proposes the architecture — every block still carries a confidence score and the evidence
+   behind it, and the model is instructed to only use paths and dependencies actually present in
+   what it was shown. If the AI call fails, is misconfigured, or returns something unusable, a
+   rule-based analyzer (directory-name classification, dependency-manifest reading, import
+   sampling) takes over automatically — the feature never hard-fails just because the model call
+   didn't work.
 5. **You review before anything is created.** An import preview shows the proposed blocks and
    relationships, grouped by category, with confidence and evidence visible. Include, exclude,
    rename, or retype anything before creating the project — nothing is committed to your workspace
