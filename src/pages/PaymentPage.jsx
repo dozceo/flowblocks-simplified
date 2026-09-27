@@ -48,7 +48,12 @@ export default function PaymentPage() {
         user,
         onSuccess: () => navigate('/billing/processing', { state: { subscriptionId: sub.subscriptionId, tier } }),
         onFailure: (err) => navigate('/billing/error/payment-failed', { state: { detail: err.description } }),
-        onDismiss: () => setOpening(false)
+        // UPI app-switch (leaving the browser to approve in GPay/PhonePe/etc.) frequently kills or
+        // reloads the Checkout tab on return, so `handler` never fires even when the mandate was
+        // approved — Razorpay just reports the modal as dismissed. Never treat dismiss as "the user
+        // cancelled": always go confirm the real status against the webhook-verified subscription
+        // doc (PaymentProcessingPage), the same way onSuccess does.
+        onDismiss: () => navigate('/billing/processing', { state: { subscriptionId: sub.subscriptionId, tier } })
       });
     } catch (err) {
       navigate('/billing/error/network-outage');
