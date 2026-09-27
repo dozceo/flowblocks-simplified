@@ -29,6 +29,21 @@ export function createProjectRecord(id, name) {
   };
 }
 
+/** Plain integer counts Firestore rules use to enforce plan limits without parsing the opaque
+ * serializedState JSON blob. Named versions only — automatic snapshots are separately capped at
+ * 25 and pruned client-side, so they never count toward the Free named-version limit. */
+export function projectCounts(record) {
+  const graph = record.graph || {};
+  const nodes = graph.nodes || [];
+  const edges = graph.edges || [];
+  const versions = record.versions || [];
+  return {
+    nodeCount: nodes.length,
+    nodeEdgeCount: nodes.length + edges.length,
+    versionCount: versions.filter((v) => !v.auto).length
+  };
+}
+
 export function renameProjectRecord(record, name) {
   const next = structuredClone(record);
   next.name = name;

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { AdminService } from '../features/admin/adminService.js';
@@ -7,9 +7,136 @@ import Panel from '../components/ui/Panel.jsx';
 import Toolbar from '../components/ui/Toolbar.jsx';
 import Logo from '../components/ui/Logo.jsx';
 
-/** Admin console shell. Access is already gated by AdminRoute (email + TOTP) before this
- * ever renders — the tools here are placeholders for the coupon/billing-override/entitlement
- * management described in SUBSCRIPTION_PLAN.md, none of which is built yet. */
+function OverviewPanel() {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    AdminService.overview()
+      .then((res) => { if (active) setData(res); })
+      .catch((err) => { if (active) setError(err.message || 'Could not load overview.'); });
+    return () => { active = false; };
+  }, []);
+
+  return (
+    <Panel>
+      <h1>Overview</h1>
+      {error && <p className="notice error" role="alert">{error}</p>}
+      {!data && !error && <p>Loading…</p>}
+      {data && <dl className="info-list">
+        <div><dt>Total users</dt><dd>{data.users.total}</dd></div>
+        <div><dt>Free</dt><dd>{data.users.free}</dd></div>
+        <div><dt>Pro</dt><dd>{data.users.pro}</dd></div>
+        <div><dt>Max</dt><dd>{data.users.max}</dd></div>
+        <div><dt>AI requests this billing period</dt><dd>{data.aiRequestsThisPeriod}</dd></div>
+        <div><dt>Gemini key configured</dt><dd>{data.geminiKeyConfigured ? 'Yes' : 'No'}</dd></div>
+      </dl>}
+    </Panel>
+  );
+}
+
+function UsersPanel() {
+  const [search, setSearch] = useState('');
+  const [users, setUsers] = useState(null);
+  const [error, setError] = useState('');
+  const [busyUid, setBusyUid] = useState(null);
+
+  async function load(term) {
+    setError('');
+    try { const res = await AdminService.listUsers({ search: term || undefined }); setUsers(res.users); }
+    catch (err) { setError(err.message || 'Could not load users.'); }
+  }
+
+  useEffect(() => { load(''); }, []);
+
+  async function changePlan(uid, plan) {
+    setBusyUid(uid); setError('');
+    try {
+      await AdminService.setUserPlan(uid, plan);
+      setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, plan } : u)));
+    } catch (err) { setError(err.message || 'Could not update plan.'); }
+    finally { setBusyUid(null); }
+  }
+
+  return (
+    <Panel style={{ marginTop: 16 }}>
+      <h1>Users</h1>
+      <form onSubmit={(e) => { e.preventDefault(); load(search); }} className="shell-actions">
+        <input className="field" placeholder="Search by email prefix" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Button type="submit" variant="plain">Search</Button>
+      </form>
+      {error && <p className="notice error" role="alert">{error}</p>}
+      {!users && !error && <p>Loading…</p>}
+      {users && users.length === 0 && <p>No users found.</p>}
+      {users && users.length > 0 && <table className="admin-table">
+        <thead><tr><th>Email</th><th>Plan</th><th>Signed up</th></tr></thead>
+        <tbody>
+          {users.map((u) => (
+            <tr key={u.uid}>
+              <td>{u.email || u.uid}</td>
+              <td>
+                <select className="field" value={u.plan} disabled={busyUid === u.uid} onChange={(e) => changePlan(u.uid, e.target.value)}>
+                  <option value="free">Free</option>
+                  <option value="pro">Pro</option>
+                  <option value="max">Max</option>
+                </select>
+              </td>
+              <td>{u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>}
+    </Panel>
+  );
+}
+
+function ApiKeyPanel() {
+  const [status, setStatus] = useState(null);
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  function refresh() {
+    AdminService.keyStatus().then(setStatus).catch((err) => setError(err.message || 'Could not load key status.'));
+  }
+  useEffect(refresh, []);
+
+  async function save() {
+    if (!key.trim()) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await AdminService.setKey(key.trim());
+      setKey('');
+      setMessage('Key saved. Redeploy Cloud Functions for aiGateway to pick it up.');
+      refresh();
+    } catch (err) { setError(err.message || 'Could not save key.'); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Panel style={{ marginTop: 16 }}>
+      <h1>Gemini API key</h1>
+      {status && <p>
+        {status.configured ? 'A key is configured.' : 'No key configured yet.'}
+        {status.updatedAt && ` Last updated ${new Date(status.updatedAt).toLocaleString()} by ${status.updatedBy || 'unknown'}.`}
+      </p>}
+      <label>New key
+        <input className="field" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="AIza…" />
+      </label>
+      <p className="notice">Rotating here writes a new Secret Manager version but does not redeploy the functions that use it — aiGateway keeps using the version it was deployed with until you run a functions redeploy.</p>
+      {message && <p role="status">{message}</p>}
+      {error && <p className="notice error" role="alert">{error}</p>}
+      <Button type="button" variant="primary" disabled={busy || !key.trim()} onClick={save}>Save key</Button>
+    </Panel>
+  );
+}
+
+/** Admin console shell. Access is already gated by AdminRoute (email + TOTP) before this ever
+ * renders. Overview/Users/API-key panels read from the already-built gateway/billing/metering
+ * backend (functions/ai.js, metering.js, billing.js) — this page only adds an admin-facing
+ * read/override layer on top of it, per PLAN.md. */
 export default function AdminPage() {
   const { user } = useAuth();
   const [resetCode, setResetCode] = useState('');
@@ -40,6 +167,10 @@ export default function AdminPage() {
             <Button type="button" variant="plain" disabled={busy} onClick={lockNow}>Lock admin session</Button>
           </div>
         </Panel>
+
+        <OverviewPanel />
+        <UsersPanel />
+        <ApiKeyPanel />
 
         <Panel style={{ marginTop: 16 }}>
           <h1>Reset authenticator</h1>

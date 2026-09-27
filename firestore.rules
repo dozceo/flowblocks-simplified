@@ -6,14 +6,31 @@ service cloud.firestore {
     function personalId(uid) { return 'personal_' + uid; }
     function memberPath(workspaceId, uid) { return /databases/$(database)/documents/workspaces/$(workspaceId)/members/$(uid); }
     function isMember(workspaceId) { return signedIn() && exists(memberPath(workspaceId, request.auth.uid)); }
+    function ownerPlan(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data.plan;
+    }
+    // Free enforces a per-project block (node) cap; Pro enforces a combined block+connection
+    // cap; Max is uncapped. Two plain integer fields carry the counts the legacy editor already
+    // computes at save time, so this stays enforceable in rules without parsing serializedState.
+    function withinNodeLimit(data) {
+      let plan = ownerPlan(data.ownerUid);
+      return plan == 'max' || (plan == 'pro' && data.nodeEdgeCount <= 6000) || (plan != 'pro' && plan != 'max' && data.nodeCount <= 100);
+    }
+    function withinVersionLimit(data) {
+      return ownerPlan(data.ownerUid) != 'free' || data.versionCount <= 7;
+    }
     function validProject(data) {
-      return data.keys().hasOnly(['ownerUid', 'workspaceId', 'name', 'serializedState', 'revision', 'createdAt', 'updatedAt', 'updatedAtMs'])
+      return data.keys().hasOnly(['ownerUid', 'workspaceId', 'name', 'serializedState', 'revision', 'createdAt', 'updatedAt', 'updatedAtMs', 'nodeCount', 'nodeEdgeCount', 'versionCount'])
         && data.ownerUid is string && data.workspaceId is string
         && data.name is string && data.name.size() > 0 && data.name.size() <= 160
         && data.serializedState is string && data.serializedState.size() <= 900000
         && data.revision is int && data.revision >= 0
         && data.updatedAtMs is int
-        && data.createdAt is timestamp && data.updatedAt is timestamp;
+        && data.nodeCount is int && data.nodeCount >= 0
+        && data.nodeEdgeCount is int && data.nodeEdgeCount >= 0
+        && data.versionCount is int && data.versionCount >= 0
+        && data.createdAt is timestamp && data.updatedAt is timestamp
+        && withinNodeLimit(data) && withinVersionLimit(data);
     }
 
     match /users/{uid} {
@@ -97,6 +114,43 @@ service cloud.firestore {
     match /adminSessions/{uid} {
       allow get: if isSelf(uid);
       allow list, write: if false;
+    }
+
+    // Billing state. Every write here comes from Cloud Functions (functions/billing.js,
+    // functions/webhooks.js) via the Admin SDK, which bypasses these rules — clients only
+    // ever read their own record, never write it, so a browser can't grant itself a plan.
+    match /subscriptions/{uid} {
+      allow get: if isSelf(uid);
+      allow list, write: if false;
+    }
+
+    // AI allowance counters for the caller's current billing period. Written only by the
+    // aiGateway Cloud Function's atomic reserve/release transaction (functions/metering.js).
+    match /aiUsage/{uid} {
+      allow get: if isSelf(uid);
+      allow list, write: if false;
+    }
+
+    // Razorpay invoice records, written only by the webhook handler on subscription.charged.
+    match /invoices/{invoiceId} {
+      allow get: if signedIn() && resource.data.uid == request.auth.uid;
+      allow list: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    // Webhook idempotency ledger and server-only billing config (Razorpay plan id cache,
+    // GST settings pending CA confirmation). No client ever needs to see these.
+    match /webhookEvents/{eventId} {
+      allow read, write: if false;
+    }
+    match /billingConfig/{docId} {
+      allow read, write: if false;
+    }
+
+    // Admin-only config (e.g. Gemini key rotation metadata). Written only by
+    // functions/admin.js via the Admin SDK; never readable or writable by any client.
+    match /adminConfig/{docId} {
+      allow read, write: if false;
     }
   }
 }

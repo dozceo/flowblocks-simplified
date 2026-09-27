@@ -11,6 +11,13 @@ import EditorPage from '../pages/EditorPage.jsx';
 import ShellPage from '../pages/ShellPage.jsx';
 import AdminPage from '../pages/AdminPage.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
+import PlansPage from '../pages/PlansPage.jsx';
+import TrialConfirmPage from '../pages/TrialConfirmPage.jsx';
+import PaymentPage from '../pages/PaymentPage.jsx';
+import PaymentProcessingPage from '../pages/PaymentProcessingPage.jsx';
+import PaymentSuccessPage from '../pages/PaymentSuccessPage.jsx';
+import BillingPage from '../pages/BillingPage.jsx';
+import BillingErrorPage from '../pages/BillingErrorPage.jsx';
 
 export default function App() {
   return <ErrorBoundary><AuthProvider><BrowserRouter><Routes>
@@ -19,7 +26,13 @@ export default function App() {
     <Route path="/app" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
     <Route path="/app/:projectId" element={<ProtectedRoute><EditorPage /></ProtectedRoute>} />
     <Route path="/settings" element={<ProtectedRoute><ShellPage page="settings" /></ProtectedRoute>} />
-    <Route path="/billing" element={<ProtectedRoute><ShellPage page="billing" /></ProtectedRoute>} />
+    <Route path="/plans" element={<ProtectedRoute><PlansPage /></ProtectedRoute>} />
+    <Route path="/plans/confirm" element={<ProtectedRoute><TrialConfirmPage /></ProtectedRoute>} />
+    <Route path="/billing" element={<ProtectedRoute><BillingPage /></ProtectedRoute>} />
+    <Route path="/billing/pay" element={<ProtectedRoute><PaymentPage /></ProtectedRoute>} />
+    <Route path="/billing/processing" element={<ProtectedRoute><PaymentProcessingPage /></ProtectedRoute>} />
+    <Route path="/billing/success" element={<ProtectedRoute><PaymentSuccessPage /></ProtectedRoute>} />
+    <Route path="/billing/error/:kind" element={<ProtectedRoute><BillingErrorPage /></ProtectedRoute>} />
     <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
     <Route path="*" element={<NotFoundPage />} />
   </Routes></BrowserRouter></AuthProvider></ErrorBoundary>;

@@ -1,5 +1,6 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
+import { SecretManagerServiceClient } from '@google-cloud/secret-manager';
 import * as OTPAuth from 'otpauth';
 
 /**
@@ -23,6 +24,35 @@ function requireAdminCaller(request) {
     throw new HttpsError('permission-denied', 'This account is not the FlowBlocks administrator.');
   }
   return request.auth.uid;
+}
+
+/** Stricter than requireAdminCaller: also requires a currently-live TOTP session, not just
+ * "signed in as the admin email". Every function below exposes real user data or a secret,
+ * so a plain Google sign-in as the admin account must not be enough to call them — only the
+ * TOTP-verified bootstrap functions above (which establish/tear down the session itself) use
+ * the weaker check, since requiring a session here would be circular for those. */
+export async function requireAdminSession(request) {
+  const uid = requireAdminCaller(request);
+  const snap = await getFirestore().collection('adminSessions').doc(uid).get();
+  const session = snap.exists ? snap.data() : null;
+  if (!session || session.expiresAt <= Date.now()) {
+    throw new HttpsError('permission-denied', 'Your admin session has expired. Verify with your authenticator again.');
+  }
+  return uid;
+}
+
+const GEMINI_SECRET_ID = 'GEMINI_API_KEY';
+const secretManager = new SecretManagerServiceClient();
+
+async function geminiKeyConfigured() {
+  const projectId = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT;
+  try {
+    await secretManager.getSecret({ name: `projects/${projectId}/secrets/${GEMINI_SECRET_ID}` });
+    return true;
+  } catch (err) {
+    if (err.code === 5) return false; // NOT_FOUND
+    throw err;
+  }
 }
 
 function totpFor(secretBase32, email) {
@@ -108,4 +138,67 @@ export const adminLock = onCall({ region: 'us-central1' }, async (request) => {
   const uid = requireAdminCaller(request);
   await getFirestore().collection('adminSessions').doc(uid).delete();
   return { locked: true };
+});
+
+/** Reads real product data that already exists (users/{uid}.plan, aiUsage/{uid} from the real
+ * metering in functions/metering.js) rather than any new bookkeeping — see PLAN.md discussion:
+ * this only adds a read layer on top of the already-built gateway/billing/metering system. */
+export const adminGetOverview = onCall({ region: 'us-central1' }, async (request) => {
+  await requireAdminSession(request);
+  const db = getFirestore();
+  const usersRef = db.collection('users');
+  const [freeCount, proCount, maxCount, aiUsageSnap, keyConfigured] = await Promise.all([
+    usersRef.where('plan', '==', 'free').count().get(),
+    usersRef.where('plan', '==', 'pro').count().get(),
+    usersRef.where('plan', '==', 'max').count().get(),
+    db.collection('aiUsage').get(),
+    geminiKeyConfigured()
+  ]);
+  const now = Date.now();
+  let aiRequestsThisPeriod = 0;
+  for (const doc of aiUsageSnap.docs) {
+    const data = doc.data();
+    if (data.periodEnd && now < data.periodEnd) aiRequestsThisPeriod += data.count || 0;
+  }
+  const free = freeCount.data().count, pro = proCount.data().count, max = maxCount.data().count;
+  return {
+    users: { free, pro, max, total: free + pro + max },
+    aiRequestsThisPeriod,
+    geminiKeyConfigured: keyConfigured
+  };
+});
+
+export const adminGetGeminiKeyStatus = onCall({ region: 'us-central1' }, async (request) => {
+  await requireAdminSession(request);
+  const [configured, snap] = await Promise.all([
+    geminiKeyConfigured(),
+    getFirestore().collection('adminConfig').doc('geminiKey').get()
+  ]);
+  const meta = snap.exists ? snap.data() : null;
+  return { configured, updatedAt: meta?.updatedAt || null, updatedBy: meta?.updatedBy || null };
+});
+
+/** Writes a new Secret Manager version for GEMINI_API_KEY. aiGateway (functions/ai.js) binds
+ * this secret via Firebase's defineSecret(), which pins a specific version at deploy time — so
+ * a new version here does NOT take effect until the functions are redeployed. That's inherent
+ * to defineSecret, not something this function tries to work around; the client surfaces that
+ * as a plain notice rather than promising instant rotation. */
+export const adminSetGeminiKey = onCall({ region: 'us-central1' }, async (request) => {
+  await requireAdminSession(request);
+  const key = String((request.data || {}).key || '').trim();
+  if (!key) throw new HttpsError('invalid-argument', 'Enter a Gemini API key.');
+  const projectId = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT;
+  const parent = `projects/${projectId}`;
+  const secretPath = `${parent}/secrets/${GEMINI_SECRET_ID}`;
+  try {
+    await secretManager.getSecret({ name: secretPath });
+  } catch (err) {
+    if (err.code !== 5) throw err; // 5 = NOT_FOUND
+    await secretManager.createSecret({ parent, secretId: GEMINI_SECRET_ID, secret: { replication: { automatic: {} } } });
+  }
+  await secretManager.addSecretVersion({ parent: secretPath, payload: { data: Buffer.from(key, 'utf8') } });
+  await getFirestore().collection('adminConfig').doc('geminiKey').set({
+    configured: true, updatedAt: Date.now(), updatedBy: request.auth.token.email
+  }, { merge: true });
+  return { ok: true, redeployRequired: true };
 });

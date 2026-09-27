@@ -1,7 +1,7 @@
 import { collection, doc, getDocFromServer, getDocs, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
 import { db } from '../firebase/config.js';
 import { cacheAll, cacheDelete, cacheGet, cachePut } from './localProjectCache.js';
-import { createProjectRecord, renameProjectRecord } from './projectState.js';
+import { createProjectRecord, projectCounts, renameProjectRecord } from './projectState.js';
 
 const MAX_SERIALIZED_BYTES = 850_000;
 
@@ -83,7 +83,7 @@ export async function createProject(uid, workspaceId, name = 'Untitled system', 
     await runTransaction(db, async (tx) => {
       const existing = await tx.get(ref);
       if (existing.exists()) throw new ProjectConflictError();
-      tx.set(ref, { ownerUid: uid, workspaceId, name, serializedState, revision: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedAtMs: now });
+      tx.set(ref, { ownerUid: uid, workspaceId, name, serializedState, revision: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedAtMs: now, ...projectCounts(record) });
     });
     const saved = { ...local, pending: false, pendingCreate: false };
     await cachePut(saved);
@@ -110,7 +110,7 @@ export async function saveProjectRecord(project, record) {
         if (snapshot.data().serializedState === serializedState) return snapshot.data().revision;
         throw new ProjectConflictError();
       }
-      tx.update(ref, { name, serializedState, revision: project.revision + 1, updatedAt: serverTimestamp(), updatedAtMs: now });
+      tx.update(ref, { name, serializedState, revision: project.revision + 1, updatedAt: serverTimestamp(), updatedAtMs: now, ...projectCounts(record) });
       return project.revision + 1;
     });
     const saved = { ...pending, revision: nextRevision, pending: false, pendingCreate: false };
@@ -133,7 +133,8 @@ export async function syncPendingProject(project) {
       const snapshot = await tx.get(ref);
       if (snapshot.exists()) throw new ProjectConflictError();
       tx.set(ref, { ownerUid: project.ownerUid, workspaceId: project.workspaceId, name: project.name,
-        serializedState: project.serializedState, revision: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedAtMs: project.updatedAtMs });
+        serializedState: project.serializedState, revision: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedAtMs: project.updatedAtMs,
+        ...projectCounts(JSON.parse(project.serializedState)) });
     });
     const saved = { ...project, pending: false, pendingCreate: false };
     await cachePut(saved);

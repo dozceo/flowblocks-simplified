@@ -5,6 +5,7 @@ import { initTheme } from './features/theme.js';
 import './styles/tokens.css';
 import './components/ui/ui.css';
 import './styles/shell.css';
+import './styles/subscription.css';
 
 initTheme();
 

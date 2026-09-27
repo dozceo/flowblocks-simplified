@@ -10,8 +10,9 @@ export const serviceHealth = onCall({ region: 'us-central1' }, (request) => {
 
 // Modular future architecture exports
 export { aiGateway } from './ai.js';
-export { getUsage, recordUsage } from './metering.js';
-export { createBillingOrder, verifyPayment } from './billing.js';
+export { getUsage } from './metering.js';
+export { startSubscription, cancelSubscription } from './billing.js';
 export { razorpayWebhook } from './webhooks.js';
 export { validateCoupon } from './coupons.js';
-export { adminTotpStatus, adminTotpEnroll, adminTotpVerify, adminTotpReset, adminLock } from './admin.js';
+export { adminTotpStatus, adminTotpEnroll, adminTotpVerify, adminTotpReset, adminLock, adminGetOverview, adminGetGeminiKeyStatus, adminSetGeminiKey } from './admin.js';
+export { adminListUsers, adminSetUserPlan } from './adminUsers.js';

@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
-import { canCreateProject } from '../features/entitlements.js';
+import { canCreateProject, entitlementsFor } from '../features/entitlements.js';
 import { createProject, deleteProject, duplicateProject, listProjects, renameProject, syncPendingProjects } from '../services/projectService.js';
 import Button from '../components/ui/Button.jsx';
+import UpgradeSheet from '../components/UpgradeSheet.jsx';
 
 const timeAgo = (ts) => {
   const s = Math.round((Date.now() - ts) / 1000);
@@ -103,6 +104,8 @@ export default function DashboardPage() {
   const [draftName, setDraftName] = useState('');
   const [deletingId, setDeletingId] = useState(null);
   const [menuOpenId, setMenuOpenId] = useState(null);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const newProjectBtnRef = useRef(null);
   const workspaceId = profile.personalWorkspaceId;
 
   const refresh = useCallback(async () => {
@@ -135,7 +138,7 @@ export default function DashboardPage() {
   }
 
   async function addProject() {
-    if (!canCreateProject(profile.plan, projects.length)) { setError('Your plan has reached its project limit.'); return; }
+    if (!canCreateProject(profile.plan, projects.length)) { setUpgradeOpen(true); return; }
     const project = await perform(() => createProject(user.uid, workspaceId));
     if (project) navigate(`/app/${encodeURIComponent(project.id)}`);
   }
@@ -195,7 +198,7 @@ export default function DashboardPage() {
         <div><h1>FlowBlocks</h1><p>Paste a Mermaid flowchart and shape the system directly. Every block, note and version syncs to your account.</p></div>
         <div className="home-hero-actions">
           <Button type="button" onClick={() => fileInputRef.current?.click()} disabled={busy}>Open file…</Button>
-          <Button type="button" variant="primary" onClick={addProject} disabled={busy}>New project</Button>
+          <Button ref={newProjectBtnRef} type="button" variant="primary" onClick={addProject} disabled={busy}>New project</Button>
           <input ref={fileInputRef} type="file" accept="application/json,.json" hidden onChange={handleFileChosen} />
         </div>
       </div>
@@ -233,5 +236,13 @@ export default function DashboardPage() {
       </>}
     </div>
     {deletingId && <div className="modal-backdrop" role="presentation"><div className="panel confirm-card" role="dialog" aria-modal="true" aria-labelledby="delete-title"><h2 id="delete-title">Delete project?</h2><p>This removes the project and its versions from your workspace.</p><div><Button type="button" onClick={() => setDeletingId(null)}>Cancel</Button><Button type="button" variant="danger" solid onClick={() => remove(projects.find((p) => p.id === deletingId))} disabled={busy}>Delete project</Button></div></div></div>}
+    <UpgradeSheet
+      open={upgradeOpen}
+      action="Make room for your next system"
+      benefit={`Free includes ${entitlementsFor(profile.plan).projectLimit} local projects. Upgrade to Pro for unlimited projects, 6,000 blocks and connections per project, and 100 AI requests a month.`}
+      ctaLabel="Try Pro for 7 days"
+      returnFocusRef={newProjectBtnRef}
+      onClose={() => setUpgradeOpen(false)}
+    />
   </main>;
 }

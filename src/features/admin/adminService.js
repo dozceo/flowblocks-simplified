@@ -15,5 +15,11 @@ export const AdminService = {
   enroll: () => call('adminTotpEnroll'),
   verify: (code) => call('adminTotpVerify', { code }),
   reset: (code) => call('adminTotpReset', { code }),
-  lock: () => call('adminLock')
+  lock: () => call('adminLock'),
+
+  overview: () => call('adminGetOverview'),
+  listUsers: (opts) => call('adminListUsers', opts),
+  setUserPlan: (uid, plan) => call('adminSetUserPlan', { uid, plan }),
+  keyStatus: () => call('adminGetGeminiKeyStatus'),
+  setKey: (key) => call('adminSetGeminiKey', { key })
 };

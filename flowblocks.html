@@ -4836,10 +4836,59 @@ const Memory = {
  * your backend proxy (Frontend → POST /api/ai → Gemini) so the key never
  * reaches the browser. The public methods (generate / stream) stay the same.
  * ==========================================================================*/
+/* ============================================================================
+ * External embedding bridge — active only when loaded as /legacy/flowblocks.html?external=1
+ * inside the FlowBlocks React shell's iframe. Plan entitlements and AI requests are then
+ * governed by the parent window instead of local Settings / a personal Gemini key. Standalone
+ * or offline use (no ?external=1, e.g. opening this file directly) is completely unaffected —
+ * Entitlements defaults to fully unlocked so nothing here regresses that path.
+ * ==========================================================================*/
+const EXTERNAL_MODE = new URLSearchParams(location.search).get('external') === '1';
+const Entitlements = {
+  plan: 'max', ai: true, aiMonthlyLimit: null, nodeEdgeLimit: null, nodeLimit: null, versionLimit: null,
+  threeDFull: true, glbExport: true, snapshotExport: true, moduleExport: true, aiUsage: null,
+  apply(entitlements, aiUsage) {
+    if (entitlements) Object.assign(this, entitlements);
+    if (aiUsage !== undefined) this.aiUsage = aiUsage;
+  }
+};
+const Bridge = {
+  _pending: new Map(), _seq: 0,
+  init() {
+    if (!EXTERNAL_MODE) return;
+    window.addEventListener('message', (event) => {
+      if (event.origin !== location.origin || event.source !== window.parent || event.data?.source !== 'flowblocks-react') return;
+      const msg = event.data;
+      if (msg.type === 'config') Entitlements.apply(msg.entitlements, msg.aiUsage);
+      if (msg.type === 'load' && msg.record) Home.openExternal(msg.record);
+      if (msg.type === 'save-status') document.title = msg.label ? `${msg.label} — ${document.title.replace(/^[^—]+—\s*/, '')}` : document.title;
+      if (msg.type === 'ai-response') {
+        const pending = this._pending.get(msg.requestId);
+        if (!pending) return;
+        this._pending.delete(msg.requestId);
+        if (msg.error) pending.reject(Object.assign(new Error(msg.error.message || 'AI request failed.'), { code: msg.error.code, details: msg.error.details }));
+        else pending.resolve(msg.data);
+      }
+    });
+    Store.on((evt) => { if (evt.kind === 'change') this.send('dirty'); });
+    this.send('ready');
+  },
+  send(type, extra) { window.parent.postMessage({ source: 'flowblocks-legacy', type, ...extra }, location.origin); },
+  aiRequest(payload) {
+    return new Promise((resolve, reject) => {
+      const requestId = `ai_${++this._seq}`;
+      this._pending.set(requestId, { resolve, reject });
+      this.send('ai-request', { requestId, payload });
+      setTimeout(() => { if (this._pending.has(requestId)) { this._pending.delete(requestId); reject(new Error('AI request timed out.')); } }, 90000);
+    });
+  },
+  upgradePrompt(action, benefit) { this.send('upgrade-prompt', { action, benefit }); }
+};
+
 class GeminiAdapter {
   constructor() { this.failures = 0; this.openUntil = 0; }
   get model() { return Settings.get('model') || 'gemini-2.5-flash'; }
-  get ready() { return !!Security.getGeminiKey(); }
+  get ready() { return EXTERNAL_MODE || !!Security.getGeminiKey(); }
   _endpoint(stream) { return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`; }
   _body({ system, prompt, json, temperature, history }) {
     const contents = [];
@@ -4885,6 +4934,14 @@ class GeminiAdapter {
   }
   static textOf(j) { try { return (j.candidates[0].content.parts || []).map((p) => p.text || '').join(''); } catch (_) { return ''; } }
   async generate(opts) {
+    // Managed AI gateway: the browser holds no model key at all in this mode. The Cloud
+    // Function enforces the plan's AI allowance server-side and returns the finished text —
+    // callers of generate() see the same string contract either way.
+    if (EXTERNAL_MODE) {
+      const { text } = await Bridge.aiRequest(opts);
+      FB.log('INFO', 'gemini_ok', { model: 'managed', chars: text.length });
+      return text;
+    }
     const key = this._guard();
     let attempt = 0;
     for (;;) {
@@ -4904,6 +4961,14 @@ class GeminiAdapter {
     }
   }
   async stream(opts, onText) {
+    // The managed gateway is request/response, not SSE — a Cloud Functions callable can't
+    // stream. We fetch the whole answer at once and deliver it as a single "chunk", which still
+    // satisfies every caller's onText(fullTextSoFar) contract, just without token-by-token reveal.
+    if (EXTERNAL_MODE) {
+      const text = await this.generate(opts);
+      onText(text);
+      return text;
+    }
     const key = this._guard();
     try {
       const res = await this._fetch(this._endpoint(true), key, this._body(opts), opts.signal, 90000);
@@ -4999,6 +5064,20 @@ const Store = {
     try { result = fn(tracked.draft); } catch (err) { FB.log('ERROR', 'mutation_failed', { label, err: String(err && err.stack || err) }); Toast.show(`${label} failed. Your system is unchanged.`, 'error'); return undefined; }
     if (typeof tracked.unwrap === 'function') tracked.unwrap(draft);
     if (!mutated) return result;
+    // Plan gate: block a mutation only when it INCREASES the block/connection count past the
+    // entitled limit — deletions and edits that don't grow the graph are never blocked, even on
+    // an over-limit project left over from a downgrade.
+    const limit = Entitlements.nodeEdgeLimit != null ? Entitlements.nodeEdgeLimit : Entitlements.nodeLimit;
+    if (limit != null) {
+      const combined = Entitlements.nodeEdgeLimit != null;
+      const beforeCount = combined ? before.nodes.length + before.edges.length : before.nodes.length;
+      const afterCount = combined ? draft.nodes.length + draft.edges.length : draft.nodes.length;
+      if (afterCount > limit && afterCount > beforeCount) {
+        Toast.show(`${label} was blocked — this project is at its plan limit.`, 'error');
+        Bridge.upgradePrompt('Keep the whole architecture in one place', `This project is at the ${limit.toLocaleString()} ${combined ? 'combined blocks and connections' : 'block'} limit for your plan. Upgrade for more room.`);
+        return undefined;
+      }
+    }
     const change = FB.changeRecord(before, draft);
     if (!change.ops.length) return result;
     const entry = this.historyEntry(label, before, draft, change);
@@ -5075,6 +5154,14 @@ const Store = {
     Toast.show(`Redid ${e.label.toLowerCase()}`);
   },
   saveVersion(name, description, auto) {
+    if (!auto && Entitlements.versionLimit != null) {
+      const namedCount = this.versions.filter((v) => !v.auto).length;
+      if (namedCount >= Entitlements.versionLimit) {
+        Toast.show(`Named versions are limited to ${Entitlements.versionLimit} on your plan.`, 'error');
+        Bridge.upgradePrompt('Keep every milestone as your system evolves', `You've used all ${Entitlements.versionLimit} named versions on your plan. Upgrade to Pro for unlimited named versions.`);
+        return null;
+      }
+    }
     const snap = FB.clone(this.graph);
     const v = { id: FB.uid('v'), parentVersionId: this.headVersionId, branch: 'main', timestamp: Date.now(), name: name || this.nextVersionName(), description: description || '', auto: !!auto, snapshot: snap };
     this.versions.push(v);
@@ -5112,6 +5199,13 @@ const Store = {
 };
 Store.persist = debounce(async () => {
   if (!Store.graph) return;
+  if (EXTERNAL_MODE) {
+    // Cloud-synced projects persist through the React shell (Firestore + local cache), not this
+    // browser's IndexedDB — handing off the record is the entire job here.
+    Bridge.send('snapshot', { record: FB.clone(Store.record()) });
+    Store.emit({ kind: 'saved' });
+    return;
+  }
   try { await DB.put(FB.clone(Store.record())); Store.emit({ kind: 'saved' }); }
   catch (err) { FB.log('ERROR', 'persist_failed', { err: String(err) }); Toast.show('Could not save locally. Export JSON to keep a copy.', 'error'); }
 }, 400);
@@ -10368,7 +10462,7 @@ const Sheets = {
     const desc = h('textarea', { class: 'field', rows: '3', placeholder: 'What changed, e.g. Separated teacher and student APIs', 'aria-label': 'Description' });
     const last = Store.versions.filter((v) => !v.auto).pop();
     const summary = last ? FB.diffSummary(last.snapshot, Store.graph, FB.diff(last.snapshot, Store.graph)) : 'First saved version of this system.';
-    const save = () => { const v = Store.saveVersion(name.value.trim() || Store.nextVersionName(), desc.value.trim()); this.close(); Toast.show(`Saved ${v.name}`, 'ok'); App.setSideTab('versions'); };
+    const save = () => { const v = Store.saveVersion(name.value.trim() || Store.nextVersionName(), desc.value.trim()); if (!v) return; this.close(); Toast.show(`Saved ${v.name}`, 'ok'); App.setSideTab('versions'); };
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
     this.open({ title: 'Save version', sub: 'A complete snapshot you can preview, compare and restore.', body: [h('div', null, h('label', { class: 'lbl' }, 'Name'), name), h('div', null, h('label', { class: 'lbl' }, 'Description'), desc), h('div', { class: 'diff-summary' }, h('b', null, last ? `Since ${last.name}: ` : ''), summary)],
       foot: this.foot(h('button', { class: 'btn', onclick: () => this.close() }, 'Cancel'), h('button', { class: 'btn primary', onclick: save }, 'Save version')) });
@@ -10387,6 +10481,17 @@ const Sheets = {
    * site that opened that prompt now opens this instead, so the key is never stored unencrypted. */
   async adminSecurity(opts) {
     const o = opts || {};
+    if (EXTERNAL_MODE) {
+      // Personal API-key custody (the whole reason this vault exists) is removed from the
+      // hosted product — AI runs through the managed gateway on every plan instead.
+      this.open({
+        title: 'AI is included with your plan',
+        sub: o.message && !/Gemini API key/i.test(o.message) ? o.message : undefined,
+        body: [h('p', { class: 'help' }, 'FlowBlocks AI (Ask, Plan, Build) runs through a managed server — there is no personal API key to add, store, or protect on this device.')],
+        foot: this.foot(h('button', { class: 'btn primary', onclick: () => { this.close(); if (o.after) o.after(); } }, 'Got it'))
+      });
+      return;
+    }
     const provisioned = await Security.isProvisioned();
     if (!provisioned) return this._adminSetup(o);
     if (!Security.isUnlocked()) return this._adminUnlock(o);
@@ -11025,6 +11130,7 @@ const IO = {
    * self-contained JSON file another FlowBlocks project can import. A JSON bundle (blobs inlined
    * as base64) rather than a real .zip keeps this dependency-free, matching exportCompleteJSON. */
   async exportModuleBundle(moduleId) {
+    if (!Entitlements.moduleExport) { Bridge.upgradePrompt('Share the full picture of your work', 'Portable module export is a Pro feature. Upgrade to Pro to export one.'); return; }
     try {
       const g = Store.graph;
       const mod = g.modules.find((m) => m.id === moduleId); if (!mod) return;
@@ -11320,6 +11426,23 @@ const Home = {
     for (const m of [Canvas.els, Canvas.edgeEls, Canvas.labelEls, Canvas.frameEls]) { for (const el of m.values()) el.remove(); m.clear(); }
     $('#home').classList.add('hidden'); $('#editor-shell').classList.remove('hidden');
     Settings.set('lastProject', id);
+    document.title = `${g.project.name} — FlowBlocks`;
+    Canvas.staggerNext = true;
+    const savedVp = rec.viewports && rec.viewports.root ? { ...rec.viewports.root } : null;
+    Store.load(rec);
+    MM.lastText = ''; MM.errors = []; MM.syncFromGraph();
+    requestAnimationFrame(() => { if (savedVp) Canvas.setVp(savedVp, false); else Canvas.fit(false); });
+  },
+  /** Same editor hand-off as open(id), but for a record the React shell already loaded from
+   * Firestore/local cache and pushed down via postMessage — this never touches IndexedDB, so
+   * cloud-synced projects and this browser's offline/standalone projects stay in separate stores. */
+  openExternal(rec) {
+    const g = rec.graph;
+    for (const k of ['nodes', 'edges', 'groups', 'modules', 'notes']) if (!Array.isArray(g[k])) g[k] = [];
+    g.board = g.board || { direction: 'LR' }; g.metadata = Object.assign({ classDefs: {}, unsupported: [], schema: 2 }, g.metadata || {});
+    UI.mode = { kind: 'live' }; UI.ctx = null; UI.sel = { nodes: new Set(), edges: new Set(), group: null };
+    for (const m of [Canvas.els, Canvas.edgeEls, Canvas.labelEls, Canvas.frameEls]) { for (const el of m.values()) el.remove(); m.clear(); }
+    $('#home').classList.add('hidden'); $('#editor-shell').classList.remove('hidden');
     document.title = `${g.project.name} — FlowBlocks`;
     Canvas.staggerNext = true;
     const savedVp = rec.viewports && rec.viewports.root ? { ...rec.viewports.root } : null;
@@ -11720,6 +11843,7 @@ const View3D = {
     Toast.show(v === 'off' ? '3D atmosphere off' : v === 'rich' ? '3D atmosphere: Rich' : '3D atmosphere: Calm');
   },
   toggleOrbit() {
+    if (!Entitlements.threeDFull) { Bridge.upgradePrompt('Explore the system from every angle', 'Slow idle orbit is part of full 3D controls. Upgrade to Pro for full 3D controls and a guided tour.'); return; }
     this.orbit = !this.orbit;
     Settings.set('v3dOrbit', this.orbit);
     this.renderHud(); this.requestRender();
@@ -12499,6 +12623,7 @@ const View3D = {
     return ids.slice().sort((a, b) => (rank.get(a) || 0) - (rank.get(b) || 0));
   },
   tourPlay() {
+    if (!Entitlements.threeDFull) { Bridge.upgradePrompt('Explore the system from every angle', 'The guided tour is part of full 3D controls. Upgrade to Pro for full 3D controls and a guided tour.'); return; }
     if (!this.tour.playing) {
       this.tour.order = this.buildTourOrder();
       if (!this.tour.order.length) { Toast.show('Nothing to tour — no blocks in view.'); return; }
@@ -12664,6 +12789,7 @@ const View3D = {
   fileBase() { return IO.fileBase() + '-3d'; },
   snapshot() {
     if (!this.on) return;
+    if (!Entitlements.snapshotExport) { Bridge.upgradePrompt('Share the full picture of your work', '3D PNG snapshots are a Pro feature. Upgrade to Pro to export one.'); return; }
     const r = this.renderer; const pr = r.getPixelRatio();
     r.setPixelRatio(Math.min(3, pr * 2)); this.resize();
     this.applyCamera(); r.render(this.scene, this.camera);
@@ -12675,6 +12801,7 @@ const View3D = {
   },
   async exportGLB() {
     if (!this.on) return;
+    if (!Entitlements.glbExport) { Bridge.upgradePrompt('Bring your architecture into a 3D review', 'GLB 3D model export is a Max feature. Upgrade to Max to export one.'); return; }
     try {
       const blob = await FB.glb(this.T, this.root, (tex) => new Promise((res) => { const c = tex && tex.userData && tex.userData.canvas; if (!c) { res(null); return; } c.toBlob((b) => b ? b.arrayBuffer().then((ab) => res(new Uint8Array(ab))) : res(null), 'image/png'); }));
       IO.download(`${this.fileBase()}.glb`, blob);
@@ -12844,6 +12971,7 @@ async function boot() {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => Canvas.drawMinimap());
   Canvas.init(); MM.init(); AI.init(); Palette.init();
   Store.on((evt) => App.onStore(evt));
+  Bridge.init();
   document.addEventListener('keydown', onKey);
   document.addEventListener('click', (e) => { const chip = e.target.closest('.cite-chip'); if (chip) AI.revealCitation(chip.dataset.mem); });
   document.addEventListener('keyup', (e) => { if (e.key === ' ') { Canvas.spaceDown = false; Canvas.stage.classList.remove('space'); } });
@@ -12853,7 +12981,7 @@ async function boot() {
   window.addEventListener('unhandledrejection', (e) => FB.log('ERROR', 'unhandled_rejection', { msg: String(e.reason && e.reason.message || e.reason) }));
 
   // toolbar
-  $('#btn-home').onclick = () => Home.show();
+  $('#btn-home').onclick = () => EXTERNAL_MODE ? Bridge.send('home') : Home.show();
   $('#btn-sidebar').onclick = () => { $('#sidebar').classList.toggle('hidden'); $('#btn-sidebar').classList.toggle('on', !$('#sidebar').classList.contains('hidden')); };
   $('#btn-inspector').onclick = () => { $('#inspector').classList.toggle('hidden'); $('#btn-inspector').classList.toggle('on', !$('#inspector').classList.contains('hidden')); };
   $('#btn-undo').onclick = () => UI.mode.kind === 'live' && Store.doUndo();
@@ -12930,6 +13058,12 @@ async function boot() {
 
   App.sideTab = Settings.get('sidebarTab') || 'structure';
   App.setSideTab(App.sideTab);
+  if (EXTERNAL_MODE) {
+    // The React shell owns project selection and cloud sync — it pushes the record to load via
+    // postMessage (handled in Bridge.init()) instead of this file reading its own IndexedDB.
+    App.updateGroupsToModulesBtn();
+    return;
+  }
   const last = Settings.get('lastProject');
   const all = await DB.all();
   if (last && all.some((p) => p.id === last)) await Home.open(last);

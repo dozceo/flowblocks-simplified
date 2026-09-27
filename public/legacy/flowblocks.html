@@ -1149,6 +1149,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.18); animation: fadeIn 160ms var(
       <div class="tb-group">
         <button class="icon-btn" id="btn-help" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><svg class="i" viewBox="0 0 20 20"><path d="M3.5 6a1.5 1.5 0 0 1 1.5-1.5h10A1.5 1.5 0 0 1 16.5 6v8a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 14V6ZM6.5 8h.01M9.5 8h.01M12.5 8h.01M7 12h6"/></svg></button>
         <button class="icon-btn" id="btn-settings" title="Settings" aria-label="Settings"><svg class="i" viewBox="0 0 20 20"><path d="M10 12.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6ZM16.2 11.6l1.3 1-1.6 2.8-1.6-.5a6 6 0 0 1-1.6.9L12.4 17H9.2l-.3-1.7a6 6 0 0 1-1.6-.9l-1.6.5-1.6-2.8 1.3-1a6 6 0 0 1 0-1.9l-1.3-1 1.6-2.8 1.6.5a6 6 0 0 1 1.6-.9L9.2 3.3h3.2l.3 1.7a6 6 0 0 1 1.6.9l1.6-.5 1.6 2.8-1.3 1a6 6 0 0 1 0 1.9Z"/></svg></button>
+        <button class="icon-btn" id="btn-admin-security" title="Admin &amp; Security" aria-label="Admin &amp; Security"><svg class="i" viewBox="0 0 20 20"><path d="M7 9V6.5a3 3 0 0 1 6 0V9M5.5 9h9a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1ZM10 12.5v2"/></svg></button>
         <button class="icon-btn on" id="btn-inspector" title="Toggle inspector" aria-label="Toggle inspector"><svg class="i" viewBox="0 0 20 20"><path d="M3.5 5a1.5 1.5 0 0 1 1.5-1.5h10A1.5 1.5 0 0 1 16.5 5v10a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 15V5ZM12 3.5v13"/></svg></button>
       </div>
     </header>
@@ -3936,6 +3937,7 @@ const ICONS = {
   valign: 'M4 4h12M4 16h12M7 10h6',
   magnet: 'M4 4v6a6 6 0 0 0 12 0V4h-3v6a3 3 0 0 1-6 0V4H4Zm0 0h3M13 4h3',
   scale: 'M3 17l4-4M17 3l-4 4M3 13v4h4M17 7V3h-4M7 3H3v4M13 17h4v-4',
+  lock: 'M7 9V6.5a3 3 0 0 1 6 0V9M5.5 9h9a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1ZM10 12.5v2',
   // shape glyphs
   g_rect: 'M4 5.5h12v9H4z', g_round: 'M6.5 5h7a3.5 3.5 0 0 1 3.5 3.5v3a3.5 3.5 0 0 1-3.5 3.5h-7A3.5 3.5 0 0 1 3 11.5v-3A3.5 3.5 0 0 1 6.5 5Z',
   g_pill: 'M7 5.5h6a4.5 4.5 0 0 1 0 9H7a4.5 4.5 0 0 1 0-9Z', g_circle: 'M10 16a6 6 0 1 0 0-12 6 6 0 0 0 0 12Z',
@@ -3964,7 +3966,7 @@ const Toast = {
 
 /* ---------- settings (non-sensitive → localStorage; API key → sessionStorage) ---------- */
 const Settings = {
-  _d: { theme: 'system', model: 'gemini-2.5-flash', sidebarW: 284, sidebarTab: 'structure', rememberKey: false, lastProject: null, canvasFontSize: 13, canvasFontAlign: 'auto', canvasBoxFit: 'normal', uiFontSize: 13, arrowStyle: 'curved', magneticRepulsion: true, v3dAtmosphere: 'calm', v3dOrbit: false },
+  _d: { theme: 'system', model: 'gemini-2.5-flash', sidebarW: 284, sidebarTab: 'structure', lastProject: null, canvasFontSize: 13, canvasFontAlign: 'auto', canvasBoxFit: 'normal', uiFontSize: 13, arrowStyle: 'curved', magneticRepulsion: true, v3dAtmosphere: 'calm', v3dOrbit: false, adminIdleMinutes: 10 },
   _cache: null,
   _load() {
     if (!this._cache) {
@@ -3977,14 +3979,6 @@ const Settings = {
     const v = this._load();
     v[k] = val;
     try { localStorage.setItem('fb.settings', JSON.stringify(v)); } catch (_) { /* storage may be blocked */ }
-  },
-  getKey() { try { return sessionStorage.getItem('fb.geminiKey') || (this.get('rememberKey') ? localStorage.getItem('fb.geminiKey') || '' : ''); } catch (_) { return ''; } },
-  setKey(key, remember) {
-    try {
-      if (key) sessionStorage.setItem('fb.geminiKey', key); else sessionStorage.removeItem('fb.geminiKey');
-      if (remember && key) localStorage.setItem('fb.geminiKey', key); else localStorage.removeItem('fb.geminiKey');
-      this.set('rememberKey', !!remember);
-    } catch (_) { /* ignore */ }
   },
   applyTheme() {
     const t = this.get('theme');
@@ -4173,6 +4167,255 @@ const DB = {
       for (const v of rows) bag.projectVersions.delete(id + ':' + v.id);
     }, ['projects', 'projectVersions']);
   }
+};
+
+/* ---------- Security: WebAuthn-gated, passphrase-wrapped local vault for the Gemini API key.
+ * A bare WebAuthn assertion without the `prf` extension can't itself yield a secret usable for
+ * encryption (Windows Hello/platform authenticators support `prf` only inconsistently), so the
+ * real key-wrapping secret is always derivable from the passphrase (PBKDF2); when `prf` is
+ * available its output is mixed in via HKDF for genuine hardware binding. WebAuthn otherwise
+ * still gates the UI as a "something you have" front door. Falls back to passphrase-only when
+ * WebAuthn is unavailable (e.g. opened via file://, which is not a secure context). ---------- */
+const Security = {
+  _db: null, _mem: { vault: null, auditLog: [] }, _ok: true,
+  _session: null, _keyCache: '', _idleTimer: null, pendingKey: null,
+  BACKOFF_MS: [0, 0, 0, 30e3, 120e3, 600e3, 3600e3],
+  PRF_SALT: new TextEncoder().encode('flowblocks-vault-prf-v1'),
+
+  get IDLE_MS() { return (Number(Settings.get('adminIdleMinutes')) || 10) * 60 * 1000; },
+
+  async open() {
+    if (this._db || !this._ok) return this._db;
+    this._db = await new Promise((resolve) => {
+      try {
+        const req = indexedDB.open('flowblocks-security', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('vault')) db.createObjectStore('vault', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('auditLog')) db.createObjectStore('auditLog', { keyPath: 'id' });
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => { FB.log('WARN', 'secdb_open_failed', { err: String(req.error) }); resolve(null); };
+      } catch (err) { FB.log('WARN', 'secdb_unavailable', { err: String(err) }); resolve(null); }
+    });
+    if (!this._db) this._ok = false;
+    return this._db;
+  },
+  async tx(store, mode, fn) {
+    const db = await this.open();
+    if (!db) return fn(null);
+    return new Promise((resolve, reject) => {
+      const t = db.transaction(store, mode); const s = t.objectStore(store);
+      let result; Promise.resolve(fn(s)).then((r) => { result = r; });
+      t.oncomplete = () => resolve(result); t.onerror = () => reject(t.error); t.onabort = () => reject(t.error);
+    });
+  },
+  req(r) { return new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+
+  async _getVault() {
+    if (!this._db && !this._ok) return this._mem.vault;
+    return this.tx('vault', 'readonly', (s) => s ? this.req(s.get('default')) : this._mem.vault);
+  },
+  async _putVault(v) {
+    v.id = 'default';
+    if (!this._db && !this._ok) { this._mem.vault = v; return; }
+    return this.tx('vault', 'readwrite', (s) => { s.put(v); });
+  },
+  async _deleteVault() {
+    if (!this._db && !this._ok) { this._mem.vault = null; return; }
+    return this.tx('vault', 'readwrite', (s) => { s.delete('default'); });
+  },
+
+  async log(action, detail) {
+    const entry = { id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, ts: Date.now(), action, detail: detail || '' };
+    if (!this._db && !this._ok) {
+      this._mem.auditLog.push(entry);
+      if (this._mem.auditLog.length > 200) this._mem.auditLog = this._mem.auditLog.slice(-200);
+      return entry;
+    }
+    await this.tx('auditLog', 'readwrite', (s) => s.put(entry));
+    const all = await this.tx('auditLog', 'readonly', (s) => this.req(s.getAll()));
+    if (all && all.length > 200) {
+      const excess = all.sort((a, b) => a.ts - b.ts).slice(0, all.length - 200);
+      await this.tx('auditLog', 'readwrite', (s) => { for (const e of excess) s.delete(e.id); });
+    }
+    return entry;
+  },
+  async auditEntries() {
+    if (!this._db && !this._ok) return [...this._mem.auditLog].sort((a, b) => b.ts - a.ts);
+    const all = await this.tx('auditLog', 'readonly', (s) => this.req(s.getAll()));
+    return (all || []).sort((a, b) => b.ts - a.ts);
+  },
+
+  /* ---------- environment ---------- */
+  webAuthnAvailable() { return !!(window.isSecureContext && window.PublicKeyCredential && navigator.credentials); },
+
+  /* ---------- crypto primitives ---------- */
+  _enc: new TextEncoder(), _dec: new TextDecoder(),
+  _b64(buf) { return btoa(String.fromCharCode(...new Uint8Array(buf))); },
+  _unb64(str) { return Uint8Array.from(atob(str), (c) => c.charCodeAt(0)).buffer; },
+  randomBytes(n) { return crypto.getRandomValues(new Uint8Array(n)); },
+  async _pbkdf2Key(passphrase, saltB64) {
+    const salt = this._unb64(saltB64);
+    const material = await crypto.subtle.importKey('raw', this._enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  },
+  async _hkdfFromPrf(prfBits) {
+    const material = await crypto.subtle.importKey('raw', prfBits, 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: this._enc.encode('flowblocks-vault') }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  },
+  async _encryptWith(key, plaintext) {
+    const iv = this.randomBytes(12);
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, this._enc.encode(plaintext));
+    return { iv: this._b64(iv), ciphertext: this._b64(ct) };
+  },
+  async _decryptWith(key, wrapped) {
+    const iv = new Uint8Array(this._unb64(wrapped.iv));
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, this._unb64(wrapped.ciphertext));
+    return this._dec.decode(pt);
+  },
+
+  /* ---------- WebAuthn ---------- */
+  async _registerCredential() {
+    const challenge = this.randomBytes(32);
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge, rp: { name: 'FlowBlocks' },
+        user: { id: this.randomBytes(16), name: 'flowblocks-local', displayName: 'FlowBlocks (this device)' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+        extensions: { prf: {} },
+        timeout: 60000,
+      }
+    });
+    if (!cred) throw new Error('Authenticator registration was cancelled.');
+    const prfResult = cred.getClientExtensionResults && cred.getClientExtensionResults().prf;
+    return { credentialId: this._b64(cred.rawId), prfSupported: !!(prfResult && prfResult.enabled) };
+  },
+  async _assert(credentialIdB64, wantPrf) {
+    const challenge = this.randomBytes(32);
+    const publicKey = { challenge, allowCredentials: [{ id: this._unb64(credentialIdB64), type: 'public-key' }], userVerification: 'required', timeout: 60000 };
+    if (wantPrf) publicKey.extensions = { prf: { eval: { first: this.PRF_SALT } } };
+    const assertion = await navigator.credentials.get({ publicKey });
+    if (!assertion) throw new Error('Authentication was cancelled.');
+    let prfBits = null;
+    if (wantPrf) {
+      const ext = assertion.getClientExtensionResults && assertion.getClientExtensionResults().prf;
+      if (ext && ext.results && ext.results.first) prfBits = new Uint8Array(ext.results.first);
+    }
+    return { prfBits };
+  },
+
+  /* ---------- lifecycle ---------- */
+  async isProvisioned() { return !!(await this._getVault()); },
+  lockoutRemaining(vault) { return vault && vault.lockoutUntil ? Math.max(0, vault.lockoutUntil - Date.now()) : 0; },
+
+  async setup(passphrase, seedKey) {
+    if (!passphrase || passphrase.length < 8) throw new Error('Choose a passphrase of at least 8 characters.');
+    const saltPBKDF2 = this._b64(this.randomBytes(16));
+    let credentialId = null, prfSupported = false;
+    if (this.webAuthnAvailable()) {
+      try {
+        const reg = await this._registerCredential();
+        credentialId = reg.credentialId; prfSupported = reg.prfSupported;
+      } catch (err) {
+        FB.log('WARN', 'webauthn_register_failed', { err: String(err) });
+        Toast.show('Platform authenticator setup skipped — continuing with passphrase only.', 'warn');
+      }
+    }
+    const wrapKey = await this._pbkdf2Key(passphrase, saltPBKDF2);
+    const geminiKey = seedKey || '';
+    const wrappedKey = await this._encryptWith(wrapKey, geminiKey);
+    await this._putVault({ credentialId, prfSupported, saltPBKDF2, wrappedKey, failedAttempts: 0, lockoutUntil: 0, createdAt: Date.now() });
+    this._session = { key: wrapKey, unlockedUntil: Date.now() + this.IDLE_MS };
+    this._keyCache = geminiKey;
+    this._startIdleTimer();
+    await this.log('credential.registered', credentialId ? 'webauthn+passphrase' : 'passphrase-only');
+    return true;
+  },
+
+  async unlock(passphrase) {
+    const vault = await this._getVault();
+    if (!vault) throw new Error('No vault has been set up yet.');
+    const remaining = this.lockoutRemaining(vault);
+    if (remaining > 0) throw new Error(`Too many attempts. Try again in ${Math.ceil(remaining / 1000)}s.`);
+    try {
+      let derivedKey;
+      const useWebAuthn = vault.credentialId && this.webAuthnAvailable();
+      if (useWebAuthn) {
+        const { prfBits } = await this._assert(vault.credentialId, vault.prfSupported);
+        if (vault.prfSupported && prfBits) derivedKey = await this._hkdfFromPrf(prfBits);
+      }
+      if (!derivedKey) {
+        if (!passphrase) { const e = new Error('Enter your passphrase to continue.'); e.code = 'PASSPHRASE_REQUIRED'; throw e; }
+        derivedKey = await this._pbkdf2Key(passphrase, vault.saltPBKDF2);
+      }
+      const decrypted = await this._decryptWith(derivedKey, vault.wrappedKey); // throws if the key is wrong
+      vault.failedAttempts = 0; vault.lockoutUntil = 0;
+      await this._putVault(vault);
+      this._session = { key: derivedKey, unlockedUntil: Date.now() + this.IDLE_MS };
+      this._keyCache = decrypted;
+      this._startIdleTimer();
+      await this.log('admin.unlocked');
+      if (this.pendingKey) { await this.setGeminiKey(this.pendingKey); this.pendingKey = null; Toast.show('Key from backup applied to the vault.', 'ok'); }
+      return true;
+    } catch (err) {
+      if (err.code === 'PASSPHRASE_REQUIRED') throw err;
+      await this._recordFailedAttempt(vault);
+      await this.log('unlock.failed', String(err.message || err));
+      throw new Error('Unlock failed — wrong passphrase or authenticator mismatch.');
+    }
+  },
+  async _recordFailedAttempt(vault) {
+    vault.failedAttempts = (vault.failedAttempts || 0) + 1;
+    const backoff = this.BACKOFF_MS[Math.min(vault.failedAttempts, this.BACKOFF_MS.length - 1)];
+    if (backoff > 0) { vault.lockoutUntil = Date.now() + backoff; await this.log('lockout.triggered', `${backoff / 1000}s`); }
+    await this._putVault(vault);
+  },
+
+  lock() {
+    this._session = null; this._keyCache = '';
+    if (this._idleTimer) { clearTimeout(this._idleTimer); this._idleTimer = null; }
+    this.log('admin.locked');
+  },
+  isUnlocked() { return !!(this._session && this._session.unlockedUntil > Date.now()); },
+  _startIdleTimer() {
+    if (this._idleTimer) clearTimeout(this._idleTimer);
+    const ms = this._session ? Math.max(1000, this._session.unlockedUntil - Date.now()) : this.IDLE_MS;
+    this._idleTimer = setTimeout(() => { if (this._session) { this._session = null; this._keyCache = ''; this.log('admin.lock_timeout'); } }, ms);
+  },
+  touchSession() { if (!this._session) return; this._session.unlockedUntil = Date.now() + this.IDLE_MS; this._startIdleTimer(); },
+
+  getGeminiKey() { return this.isUnlocked() ? (this._keyCache || '') : ''; },
+  async setGeminiKey(key) {
+    if (!this.isUnlocked()) throw new Error('Unlock the vault before changing the key.');
+    const vault = await this._getVault();
+    vault.wrappedKey = await this._encryptWith(this._session.key, key || '');
+    await this._putVault(vault);
+    this._keyCache = key || '';
+    await this.log('key.set');
+  },
+  async rotateGeminiKey(key) { await this.setGeminiKey(key); await this.log('key.rotated'); },
+  async removeGeminiKey() { await this.setGeminiKey(''); await this.log('key.removed'); },
+  async revealGeminiKey() {
+    if (!this.isUnlocked()) throw new Error('Unlock the vault to reveal the key.');
+    await this.log('key.revealed');
+    return this._keyCache || '';
+  },
+
+  async wipeAll() {
+    await this.log('vault.wiped');
+    await this._deleteVault();
+    if (!this._db && !this._ok) this._mem.auditLog = [];
+    else await this.tx('auditLog', 'readwrite', (s) => s.clear());
+    this._session = null; this._keyCache = ''; this.pendingKey = null;
+    if (this._idleTimer) { clearTimeout(this._idleTimer); this._idleTimer = null; }
+    this.clearLegacyPlaintextKey();
+  },
+
+  /* ---------- migration from the old plaintext Settings key ---------- */
+  legacyPlaintextKey() { try { return sessionStorage.getItem('fb.geminiKey') || localStorage.getItem('fb.geminiKey') || ''; } catch (_) { return ''; } },
+  clearLegacyPlaintextKey() { try { sessionStorage.removeItem('fb.geminiKey'); localStorage.removeItem('fb.geminiKey'); } catch (_) { /* */ } },
 };
 
 /* ---------- Chat history (per-project, localStorage) ---------- */
@@ -4593,10 +4836,59 @@ const Memory = {
  * your backend proxy (Frontend → POST /api/ai → Gemini) so the key never
  * reaches the browser. The public methods (generate / stream) stay the same.
  * ==========================================================================*/
+/* ============================================================================
+ * External embedding bridge — active only when loaded as /legacy/flowblocks.html?external=1
+ * inside the FlowBlocks React shell's iframe. Plan entitlements and AI requests are then
+ * governed by the parent window instead of local Settings / a personal Gemini key. Standalone
+ * or offline use (no ?external=1, e.g. opening this file directly) is completely unaffected —
+ * Entitlements defaults to fully unlocked so nothing here regresses that path.
+ * ==========================================================================*/
+const EXTERNAL_MODE = new URLSearchParams(location.search).get('external') === '1';
+const Entitlements = {
+  plan: 'max', ai: true, aiMonthlyLimit: null, nodeEdgeLimit: null, nodeLimit: null, versionLimit: null,
+  threeDFull: true, glbExport: true, snapshotExport: true, moduleExport: true, aiUsage: null,
+  apply(entitlements, aiUsage) {
+    if (entitlements) Object.assign(this, entitlements);
+    if (aiUsage !== undefined) this.aiUsage = aiUsage;
+  }
+};
+const Bridge = {
+  _pending: new Map(), _seq: 0,
+  init() {
+    if (!EXTERNAL_MODE) return;
+    window.addEventListener('message', (event) => {
+      if (event.origin !== location.origin || event.source !== window.parent || event.data?.source !== 'flowblocks-react') return;
+      const msg = event.data;
+      if (msg.type === 'config') Entitlements.apply(msg.entitlements, msg.aiUsage);
+      if (msg.type === 'load' && msg.record) Home.openExternal(msg.record);
+      if (msg.type === 'save-status') document.title = msg.label ? `${msg.label} — ${document.title.replace(/^[^—]+—\s*/, '')}` : document.title;
+      if (msg.type === 'ai-response') {
+        const pending = this._pending.get(msg.requestId);
+        if (!pending) return;
+        this._pending.delete(msg.requestId);
+        if (msg.error) pending.reject(Object.assign(new Error(msg.error.message || 'AI request failed.'), { code: msg.error.code, details: msg.error.details }));
+        else pending.resolve(msg.data);
+      }
+    });
+    Store.on((evt) => { if (evt.kind === 'change') this.send('dirty'); });
+    this.send('ready');
+  },
+  send(type, extra) { window.parent.postMessage({ source: 'flowblocks-legacy', type, ...extra }, location.origin); },
+  aiRequest(payload) {
+    return new Promise((resolve, reject) => {
+      const requestId = `ai_${++this._seq}`;
+      this._pending.set(requestId, { resolve, reject });
+      this.send('ai-request', { requestId, payload });
+      setTimeout(() => { if (this._pending.has(requestId)) { this._pending.delete(requestId); reject(new Error('AI request timed out.')); } }, 90000);
+    });
+  },
+  upgradePrompt(action, benefit) { this.send('upgrade-prompt', { action, benefit }); }
+};
+
 class GeminiAdapter {
   constructor() { this.failures = 0; this.openUntil = 0; }
   get model() { return Settings.get('model') || 'gemini-2.5-flash'; }
-  get ready() { return !!Settings.getKey(); }
+  get ready() { return EXTERNAL_MODE || !!Security.getGeminiKey(); }
   _endpoint(stream) { return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`; }
   _body({ system, prompt, json, temperature, history }) {
     const contents = [];
@@ -4614,9 +4906,8 @@ class GeminiAdapter {
     return body;
   }
   _guard() {
-    if (new URLSearchParams(location.search).has('external') && window.__fbAiEnabled !== true) throw new Error('AI is unavailable on the Free plan.');
-    const key = Settings.getKey();
-    if (!key) { const e = new Error('Add a Gemini API key in Settings to use AI.'); e.code = 'NO_KEY'; throw e; }
+    const key = Security.getGeminiKey();
+    if (!key) { const e = new Error('Add a Gemini API key to use AI.'); e.code = 'NO_KEY'; throw e; }
     if (Date.now() < this.openUntil) throw new Error('AI is paused for a few seconds after repeated failures. Try again shortly.');
     return key;
   }
@@ -4630,7 +4921,7 @@ class GeminiAdapter {
       const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: ctrl.signal });
       if (!res.ok) {
         let detail = ''; try { const j = await res.json(); detail = j.error && j.error.message || ''; } catch (_) { /* no body */ }
-        const e = new Error(res.status === 400 && /API key/i.test(detail) ? 'Gemini rejected the API key. Check it in Settings.' : res.status === 429 ? 'Gemini rate limit reached. Wait a moment and try again.' : `Gemini returned ${res.status}${detail ? `: ${detail}` : ''}`);
+        const e = new Error(res.status === 400 && /API key/i.test(detail) ? 'Gemini rejected the API key.' : res.status === 429 ? 'Gemini rate limit reached. Wait a moment and try again.' : `Gemini returned ${res.status}${detail ? `: ${detail}` : ''}`);
         e.status = res.status; throw e;
       }
       return res;
@@ -4643,6 +4934,14 @@ class GeminiAdapter {
   }
   static textOf(j) { try { return (j.candidates[0].content.parts || []).map((p) => p.text || '').join(''); } catch (_) { return ''; } }
   async generate(opts) {
+    // Managed AI gateway: the browser holds no model key at all in this mode. The Cloud
+    // Function enforces the plan's AI allowance server-side and returns the finished text —
+    // callers of generate() see the same string contract either way.
+    if (EXTERNAL_MODE) {
+      const { text } = await Bridge.aiRequest(opts);
+      FB.log('INFO', 'gemini_ok', { model: 'managed', chars: text.length });
+      return text;
+    }
     const key = this._guard();
     let attempt = 0;
     for (;;) {
@@ -4662,6 +4961,14 @@ class GeminiAdapter {
     }
   }
   async stream(opts, onText) {
+    // The managed gateway is request/response, not SSE — a Cloud Functions callable can't
+    // stream. We fetch the whole answer at once and deliver it as a single "chunk", which still
+    // satisfies every caller's onText(fullTextSoFar) contract, just without token-by-token reveal.
+    if (EXTERNAL_MODE) {
+      const text = await this.generate(opts);
+      onText(text);
+      return text;
+    }
     const key = this._guard();
     try {
       const res = await this._fetch(this._endpoint(true), key, this._body(opts), opts.signal, 90000);
@@ -4757,6 +5064,20 @@ const Store = {
     try { result = fn(tracked.draft); } catch (err) { FB.log('ERROR', 'mutation_failed', { label, err: String(err && err.stack || err) }); Toast.show(`${label} failed. Your system is unchanged.`, 'error'); return undefined; }
     if (typeof tracked.unwrap === 'function') tracked.unwrap(draft);
     if (!mutated) return result;
+    // Plan gate: block a mutation only when it INCREASES the block/connection count past the
+    // entitled limit — deletions and edits that don't grow the graph are never blocked, even on
+    // an over-limit project left over from a downgrade.
+    const limit = Entitlements.nodeEdgeLimit != null ? Entitlements.nodeEdgeLimit : Entitlements.nodeLimit;
+    if (limit != null) {
+      const combined = Entitlements.nodeEdgeLimit != null;
+      const beforeCount = combined ? before.nodes.length + before.edges.length : before.nodes.length;
+      const afterCount = combined ? draft.nodes.length + draft.edges.length : draft.nodes.length;
+      if (afterCount > limit && afterCount > beforeCount) {
+        Toast.show(`${label} was blocked — this project is at its plan limit.`, 'error');
+        Bridge.upgradePrompt('Keep the whole architecture in one place', `This project is at the ${limit.toLocaleString()} ${combined ? 'combined blocks and connections' : 'block'} limit for your plan. Upgrade for more room.`);
+        return undefined;
+      }
+    }
     const change = FB.changeRecord(before, draft);
     if (!change.ops.length) return result;
     const entry = this.historyEntry(label, before, draft, change);
@@ -4833,6 +5154,14 @@ const Store = {
     Toast.show(`Redid ${e.label.toLowerCase()}`);
   },
   saveVersion(name, description, auto) {
+    if (!auto && Entitlements.versionLimit != null) {
+      const namedCount = this.versions.filter((v) => !v.auto).length;
+      if (namedCount >= Entitlements.versionLimit) {
+        Toast.show(`Named versions are limited to ${Entitlements.versionLimit} on your plan.`, 'error');
+        Bridge.upgradePrompt('Keep every milestone as your system evolves', `You've used all ${Entitlements.versionLimit} named versions on your plan. Upgrade to Pro for unlimited named versions.`);
+        return null;
+      }
+    }
     const snap = FB.clone(this.graph);
     const v = { id: FB.uid('v'), parentVersionId: this.headVersionId, branch: 'main', timestamp: Date.now(), name: name || this.nextVersionName(), description: description || '', auto: !!auto, snapshot: snap };
     this.versions.push(v);
@@ -4870,6 +5199,13 @@ const Store = {
 };
 Store.persist = debounce(async () => {
   if (!Store.graph) return;
+  if (EXTERNAL_MODE) {
+    // Cloud-synced projects persist through the React shell (Firestore + local cache), not this
+    // browser's IndexedDB — handing off the record is the entire job here.
+    Bridge.send('snapshot', { record: FB.clone(Store.record()) });
+    Store.emit({ kind: 'saved' });
+    return;
+  }
   try { await DB.put(FB.clone(Store.record())); Store.emit({ kind: 'saved' }); }
   catch (err) { FB.log('ERROR', 'persist_failed', { err: String(err) }); Toast.show('Could not save locally. Export JSON to keep a copy.', 'error'); }
 }, 400);
@@ -9631,7 +9967,7 @@ const AI = {
     $$('#ai-modes button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === m ? 'true' : 'false'));
     $('#ai-input').placeholder = { ask: 'Ask about this system — nothing will change', plan: 'Describe a change — you’ll review it first', build: 'Describe a change to apply' }[m];
   },
-  focus() { if (new URLSearchParams(location.search).has('external') && window.__fbAiEnabled !== true) { Toast.show('AI is unavailable on the Free plan.', 'warn'); return; } $('#ai-input').focus(); },
+  focus() { $('#ai-input').focus(); },
   context() {
     const g = Store.graph; const idx = FB.index(g);
     const sel = [...UI.sel.nodes].filter((id) => idx.nodes.has(id));
@@ -9842,7 +10178,6 @@ const AI = {
     this.run(this.mode, text);
   },
   quick(kind) {
-    if (new URLSearchParams(location.search).has('external') && window.__fbAiEnabled !== true) { Toast.show('AI is unavailable on the Free plan.', 'warn'); return; }
     const map = {
       explain: ['ask', 'Explain what the selected blocks do and how they relate to the rest of the system.'],
       problems: ['ask', 'Find likely problems in this part of the system: bottlenecks, single points of failure, missing failure handling, unclear responsibilities.'],
@@ -9873,10 +10208,9 @@ const AI = {
   thinking(text) { return h('div', { class: 'thinking' }, h('i'), h('i'), h('i'), h('span', { style: { marginLeft: '6px' } }, text)); },
 
   async run(mode, prompt) {
-    if (new URLSearchParams(location.search).has('external') && window.__fbAiEnabled !== true) { Toast.show('AI is unavailable on the Free plan.', 'warn'); return; }
     if (UI.mode.kind !== 'live' && UI.mode.kind !== 'proposal') App.exitMode();
     if (UI.mode.kind === 'proposal') this.reject(true);
-    if (!Gemini.ready) { Sheets.settings('Add your Gemini API key to use AI. It stays in this browser session.'); return; }
+    if (!Gemini.ready) { Sheets.adminSecurity({ message: 'Add your Gemini API key to use AI.', after: () => this.run(mode, prompt) }); return; }
     const pid = this._projectId();
     const ctx = this.context();
     const memCtx = MemoryStore.contextString(pid);
@@ -9939,7 +10273,7 @@ const AI = {
       this._tryAutoExtract(pid);
     } catch (err) {
       if (err.code === 'ABORT') { $('#ai-sheet').classList.add('hidden'); return; }
-      if (err.code === 'NO_KEY') { Sheets.settings(err.message); return; }
+      if (err.code === 'NO_KEY') { Sheets.adminSecurity({ message: err.message, after: () => this.run(mode, prompt) }); return; }
       this._appendModelMsg(`Error: ${err.message}`);
       this.sheet('AI request failed', h('p', null, `${err.message} Your system is unchanged.`), h('div', { class: 'ai-sheet-foot' }, h('span', { class: 'grow' }), h('button', { class: 'btn', onclick: () => this.run(mode, prompt) }, 'Try again')));
     } finally { this.setBusy(false); this.ctrl = null; }
@@ -10054,7 +10388,7 @@ const AI = {
 
   async explainDiff() {
     const m = UI.mode; if (m.kind !== 'compare') return;
-    if (!Gemini.ready) { Sheets.settings('Add your Gemini API key to use AI.'); return; }
+    if (!Gemini.ready) { Sheets.adminSecurity({ message: 'Add your Gemini API key to use AI.', after: () => this.explainDiff() }); return; }
     const box = $('#diff-summary'); const base = m.summary;
     box.innerHTML = ''; box.append(this.thinking('Explaining'));
     const d = m.diff; const A = FB.index(m.a), B = FB.index(m.b);
@@ -10128,7 +10462,7 @@ const Sheets = {
     const desc = h('textarea', { class: 'field', rows: '3', placeholder: 'What changed, e.g. Separated teacher and student APIs', 'aria-label': 'Description' });
     const last = Store.versions.filter((v) => !v.auto).pop();
     const summary = last ? FB.diffSummary(last.snapshot, Store.graph, FB.diff(last.snapshot, Store.graph)) : 'First saved version of this system.';
-    const save = () => { const v = Store.saveVersion(name.value.trim() || Store.nextVersionName(), desc.value.trim()); this.close(); Toast.show(`Saved ${v.name}`, 'ok'); App.setSideTab('versions'); };
+    const save = () => { const v = Store.saveVersion(name.value.trim() || Store.nextVersionName(), desc.value.trim()); if (!v) return; this.close(); Toast.show(`Saved ${v.name}`, 'ok'); App.setSideTab('versions'); };
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
     this.open({ title: 'Save version', sub: 'A complete snapshot you can preview, compare and restore.', body: [h('div', null, h('label', { class: 'lbl' }, 'Name'), name), h('div', null, h('label', { class: 'lbl' }, 'Description'), desc), h('div', { class: 'diff-summary' }, h('b', null, last ? `Since ${last.name}: ` : ''), summary)],
       foot: this.foot(h('button', { class: 'btn', onclick: () => this.close() }, 'Cancel'), h('button', { class: 'btn primary', onclick: save }, 'Save version')) });
@@ -10142,10 +10476,187 @@ const Sheets = {
     this.open({ title: 'Compare versions', sub: 'Differences are calculated locally from the graph structure.', body: h('div', { class: 'compare-grid' }, h('div', null, h('label', { class: 'lbl' }, 'From'), a), h('div', null, h('label', { class: 'lbl' }, 'To'), b)),
       foot: this.foot(h('button', { class: 'btn', onclick: () => this.close() }, 'Cancel'), h('button', { class: 'btn primary', onclick: () => { if (a.value === b.value) { Toast.show('Pick two different versions.'); return; } this.close(); App.startCompare(a.value, b.value); } }, 'Compare')) });
   },
+  /** Gated Admin & Security console: onboarding (no vault yet) → unlock (vault locked) → the
+   * full panel (unlocked). Superseded the old plain-text `apiKey()` prompt — every former call
+   * site that opened that prompt now opens this instead, so the key is never stored unencrypted. */
+  async adminSecurity(opts) {
+    const o = opts || {};
+    if (EXTERNAL_MODE) {
+      // Personal API-key custody (the whole reason this vault exists) is removed from the
+      // hosted product — AI runs through the managed gateway on every plan instead.
+      this.open({
+        title: 'AI is included with your plan',
+        sub: o.message && !/Gemini API key/i.test(o.message) ? o.message : undefined,
+        body: [h('p', { class: 'help' }, 'FlowBlocks AI (Ask, Plan, Build) runs through a managed server — there is no personal API key to add, store, or protect on this device.')],
+        foot: this.foot(h('button', { class: 'btn primary', onclick: () => { this.close(); if (o.after) o.after(); } }, 'Got it'))
+      });
+      return;
+    }
+    const provisioned = await Security.isProvisioned();
+    if (!provisioned) return this._adminSetup(o);
+    if (!Security.isUnlocked()) return this._adminUnlock(o);
+    return this._adminPanel(o);
+  },
+  _adminSetup(o) {
+    const seed = Security.pendingKey || Security.legacyPlaintextKey();
+    const canWebAuthn = Security.webAuthnAvailable();
+    const pass = h('input', { class: 'field', type: 'password', placeholder: 'Passphrase (min 8 characters)', autocomplete: 'new-password', autofocus: true });
+    const confirmPass = h('input', { class: 'field', type: 'password', placeholder: 'Confirm passphrase', autocomplete: 'new-password' });
+    const keyField = h('input', { class: 'field', type: 'password', placeholder: 'AIza… (optional — you can add this later)', value: seed || '', autocomplete: 'off' });
+    const status = h('div', { class: 'help' });
+    const submit = async () => {
+      if (pass.value.length < 8) { status.textContent = 'Passphrase must be at least 8 characters.'; status.style.color = 'var(--red)'; return; }
+      if (pass.value !== confirmPass.value) { status.textContent = 'Passphrases do not match.'; status.style.color = 'var(--red)'; return; }
+      try {
+        await Security.setup(pass.value, keyField.value.trim());
+        Security.pendingKey = null;
+        Security.clearLegacyPlaintextKey();
+        this.close();
+        Toast.show('Secure vault created.', 'ok');
+        if (o.after) o.after();
+      } catch (err) { status.textContent = err.message || 'Setup failed.'; status.style.color = 'var(--red)'; }
+    };
+    this.open({
+      title: 'Set up Admin & Security',
+      sub: o.message || 'Protect your Gemini API key with a local, encrypted vault.',
+      body: [
+        canWebAuthn
+          ? h('p', { class: 'help' }, 'This device supports biometric unlock (Windows Hello / a platform authenticator). It will be layered on top of your passphrase.')
+          : h('p', { class: 'help', style: { color: 'var(--red)' } }, 'A platform authenticator is unavailable in this context (needs HTTPS or localhost, not file://) — falling back to passphrase-only protection.'),
+        h('div', null, h('label', { class: 'lbl' }, 'Passphrase'), pass),
+        h('div', null, h('label', { class: 'lbl' }, 'Confirm passphrase'), confirmPass),
+        h('div', null, h('label', { class: 'lbl' }, 'Gemini API key'), keyField),
+        seed ? h('p', { class: 'help' }, 'Found an existing key — it will be moved into the encrypted vault.') : null,
+        h('p', { class: 'help', style: { margin: '6px 0 0' } }, 'Sent directly to Google when AI runs. For production, route requests through a server proxy so keys never reach the browser.'),
+        status,
+      ],
+      foot: this.foot(h('button', { class: 'btn', onclick: () => this.close() }, 'Cancel'), h('button', { class: 'btn primary', onclick: submit }, 'Create vault'))
+    });
+  },
+  async _adminUnlock(o) {
+    const vault = await Security._getVault();
+    const remaining = Security.lockoutRemaining(vault);
+    const hasBiometric = vault.credentialId && Security.webAuthnAvailable();
+    const showPassByDefault = !hasBiometric || !vault.prfSupported;
+    const pass = h('input', { class: 'field', type: 'password', placeholder: 'Passphrase', autocomplete: 'current-password', autofocus: showPassByDefault });
+    const passWrap = h('div', { style: { display: showPassByDefault ? '' : 'none' } }, h('label', { class: 'lbl' }, 'Passphrase'), pass);
+    const status = h('div', { class: 'help' });
+    if (remaining > 0) { status.textContent = `Too many attempts. Try again in ${Math.ceil(remaining / 1000)}s.`; status.style.color = 'var(--red)'; }
+    const tryUnlock = async () => {
+      try {
+        await Security.unlock(pass.value || undefined);
+        this.close();
+        Toast.show('Vault unlocked.', 'ok');
+        if (o.after) o.after();
+      } catch (err) {
+        if (err.code === 'PASSPHRASE_REQUIRED') { passWrap.style.display = ''; pass.focus(); status.textContent = 'Enter your passphrase to continue.'; status.style.color = 'var(--red)'; return; }
+        status.textContent = err.message || 'Unlock failed.'; status.style.color = 'var(--red)';
+      }
+    };
+    pass.addEventListener('keydown', (e) => { if (e.key === 'Enter') tryUnlock(); });
+    const body = [];
+    if (hasBiometric && vault.prfSupported) {
+      body.push(h('a', { href: '#', style: { fontSize: '12px', color: 'var(--accent)' }, onclick: (e) => { e.preventDefault(); passWrap.style.display = passWrap.style.display === 'none' ? '' : 'none'; if (passWrap.style.display !== 'none') pass.focus(); } }, 'Use passphrase instead'));
+    }
+    body.push(passWrap, status);
+    this.open({
+      title: 'Unlock Admin & Security',
+      sub: o.message || 'Verify to access your Gemini API key.',
+      body,
+      foot: this.foot(h('button', { class: 'btn', onclick: () => this.close() }, 'Cancel'), h('button', { class: 'btn primary', onclick: tryUnlock }, hasBiometric && vault.prfSupported ? 'Unlock with biometric' : 'Unlock'))
+    });
+  },
+  async _adminPanel(o) {
+    Security.touchSession();
+    const currentKey = await (async () => { try { return Security.getGeminiKey(); } catch (_) { return ''; } })();
+    const maskedOf = (k) => k ? `${'•'.repeat(Math.max(0, k.length - 4))}${k.slice(-4)}` : '(no key set)';
+    let revealed = false;
+    const keyDisplay = h('div', { class: 'help', style: { fontFamily: 'ui-monospace, monospace' } }, maskedOf(currentKey));
+    const revealBtn = h('button', { class: 'btn', onclick: async () => {
+      if (revealed) { keyDisplay.textContent = maskedOf(currentKey); revealed = false; revealBtn.textContent = 'Reveal'; return; }
+      const key = await Security.revealGeminiKey();
+      keyDisplay.textContent = key || '(no key set)';
+      revealed = true; revealBtn.textContent = 'Hide';
+    } }, 'Reveal');
+    const rotateInput = h('input', { class: 'field', type: 'password', placeholder: 'New Gemini API key', autocomplete: 'off' });
+    const rotateBtn = h('button', { class: 'btn', onclick: async () => {
+      const v = rotateInput.value.trim();
+      if (!v) { Toast.show('Enter a key to save.', 'warn'); return; }
+      await Security.rotateGeminiKey(v);
+      Toast.show('Key rotated.', 'ok');
+      this._adminPanel(o);
+    } }, 'Save new key');
+    const removeBtn = h('button', { class: 'btn danger', onclick: async () => {
+      if (!confirm('Remove the saved Gemini API key? AI features will stop working until you add a new one.')) return;
+      await Security.removeGeminiKey();
+      Toast.show('Key removed.', 'ok');
+      this._adminPanel(o);
+    } }, 'Remove key');
+
+    const idleSelect = h('select', { class: 'field', style: { width: '140px' } },
+      ...[5, 10, 15, 30, 60].map((m) => h('option', { value: String(m), selected: (Number(Settings.get('adminIdleMinutes')) || 10) === m }, `${m} minutes`)));
+    idleSelect.addEventListener('change', () => { Settings.set('adminIdleMinutes', Number(idleSelect.value)); Security.touchSession(); });
+    const lockNowBtn = h('button', { class: 'btn', onclick: () => { Security.lock(); this.close(); Toast.show('Vault locked.', 'ok'); } }, 'Lock now');
+
+    const entries = await Security.auditEntries();
+    const logRows = entries.slice(0, 50).map((e) => h('div', { class: 'help', style: { display: 'flex', gap: '8px', padding: '2px 0' } },
+      h('span', { style: { opacity: 0.6, minWidth: '140px' } }, new Date(e.ts).toLocaleString()),
+      h('span', null, e.action),
+      e.detail ? h('span', { style: { opacity: 0.6 } }, e.detail) : null));
+    const exportLogBtn = h('button', { class: 'btn', onclick: () => {
+      IO.download('flowblocks-security-audit-log.json', new Blob([JSON.stringify(entries, null, 2)], { type: 'application/json' }));
+    } }, 'Export log as JSON');
+
+    const reregisterBtn = h('button', { class: 'btn', onclick: async () => {
+      if (!Security.webAuthnAvailable()) { Toast.show('Platform authenticator unavailable in this context.', 'warn'); return; }
+      if (!confirm('Re-register your platform authenticator? You will need to complete a new biometric prompt.')) return;
+      try {
+        const vault = await Security._getVault();
+        const reg = await Security._registerCredential();
+        vault.credentialId = reg.credentialId; vault.prfSupported = reg.prfSupported;
+        await Security._putVault(vault);
+        await Security.log('credential.registered', 're-registered');
+        Toast.show('Authenticator re-registered.', 'ok');
+      } catch (err) { Toast.show(err.message || 'Re-registration failed.', 'error'); }
+    } }, 'Re-register authenticator');
+    const wipeBtn = h('button', { class: 'btn danger', onclick: async () => {
+      if (!confirm('Wipe all security data? This deletes the saved key, the audit log, and authenticator registration on this device. This cannot be undone.')) return;
+      await Security.wipeAll();
+      this.close();
+      Toast.show('Security vault wiped.', 'ok');
+    } }, 'Wipe all security data');
+
+    const sectionSep = { borderTop: '0.5px solid var(--sep)', paddingTop: '14px', marginTop: '14px' };
+
+    this.open({
+      title: 'Admin & Security',
+      sub: o.message || 'Your Gemini API key, protected locally on this device.',
+      body: [
+        h('div', null, h('label', { class: 'lbl' }, 'Gemini API key'), keyDisplay, h('div', { style: { display: 'flex', gap: '8px', marginTop: '6px' } }, revealBtn)),
+        h('div', { style: { marginTop: '10px' } }, h('label', { class: 'lbl' }, 'Rotate key'), h('div', { style: { display: 'flex', gap: '8px' } }, rotateInput, rotateBtn)),
+        h('div', { style: { marginTop: '10px' } }, removeBtn),
+
+        h('div', { style: sectionSep },
+          h('label', { class: 'lbl' }, 'Session'),
+          h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, h('span', { class: 'help' }, 'Auto-lock after'), idleSelect, lockNowBtn)),
+
+        h('div', { style: sectionSep },
+          h('label', { class: 'lbl' }, 'Audit log'),
+          h('div', null, ...(logRows.length ? logRows : [h('div', { class: 'help' }, 'No activity yet.')])),
+          h('p', { class: 'help' }, `Showing ${Math.min(50, entries.length)} of ${entries.length} entries (up to 200 retained).`),
+          exportLogBtn),
+
+        h('div', { style: sectionSep },
+          h('label', { class: 'lbl', style: { color: 'var(--red)' } }, 'Danger zone'),
+          h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } }, reregisterBtn, wipeBtn)),
+      ],
+      foot: this.foot(h('button', { class: 'btn', onclick: () => this.close() }, 'Close'))
+    });
+  },
   settings(message) {
-    const key = h('input', { class: 'field', type: 'password', value: Settings.getKey(), placeholder: 'AIza…', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Gemini API key' });
-    const remember = h('input', { type: 'checkbox', checked: Settings.get('rememberKey') });
     const model = h('input', { class: 'field', value: Settings.get('model'), 'aria-label': 'Model', spellcheck: 'false' });
+    const canIncludeKey = Security.isUnlocked();
+    const includeKeyInBackup = h('input', { type: 'checkbox', disabled: !canIncludeKey });
     const theme = Inspector.seg([['system', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], Settings.get('theme'), (v) => { Settings.set('theme', v); Settings.applyTheme(); $$('button', theme).forEach((b, i) => b.setAttribute('aria-pressed', ['system', 'light', 'dark'][i] === v ? 'true' : 'false')); Canvas.drawMinimap(); });
     const curUiFs = Number(Settings.get('uiFontSize')) || 13;
     const uiFsSeg = Inspector.seg([['12', '12px Small'], ['13', '13px Default'], ['14', '14px Medium'], ['15', '15px Large']], String(curUiFs), (v) => {
@@ -10210,7 +10721,7 @@ const Sheets = {
     );
 
     const status = h('div', { class: 'help' });
-    const save = () => { Settings.setKey(key.value.trim(), remember.checked); Settings.set('model', model.value.trim() || 'gemini-2.5-flash'); };
+    const save = () => { Settings.set('model', model.value.trim() || 'gemini-2.5-flash'); };
     const test = async () => {
       save(); status.textContent = 'Testing…';
       try { await Gemini.generate({ prompt: 'Reply with the single word: ok', temperature: 0 }); status.textContent = `Connected to ${Gemini.model}.`; status.style.color = 'var(--green)'; }
@@ -10301,14 +10812,13 @@ const Sheets = {
           Toast.show('All custom styling reset.', 'ok');
         } }, 'Reset all styling')),
       memContainer,
-      h('div', { style: { marginTop: '14px', paddingTop: '12px', borderTop: '0.5px solid var(--sep)' } }, h('label', { class: 'lbl' }, 'Gemini API key'), key, h('p', { class: 'help', style: { margin: '6px 0 0' } }, 'Kept in this browser session only and sent directly to Google. For production, route requests through a server proxy so keys never reach the browser.')),
-      h('label', { class: 'check' }, remember, h('span', null, 'Remember the key on this device', h('br'), h('span', { class: 'help' }, 'Stores it in local storage. Leave off on shared computers.'))),
       h('div', null, h('label', { class: 'lbl' }, 'Model'), model),
       h('div', { style: { marginTop: '14px', paddingTop: '12px', borderTop: '0.5px solid var(--sep)' } },
         h('label', { class: 'lbl' }, 'Complete Workspace Backup & Restore'),
-        h('p', { class: 'help', style: { margin: '2px 0 8px' } }, 'Export or import a full JSON backup including all projects, versions, chat memory, settings, and your local Gemini API key.'),
-        h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
-          h('button', { class: 'btn', type: 'button', onclick: () => IO.exportCompleteJSON() }, iconEl('share', 'sm'), 'Export Complete Backup (JSON)'),
+        h('p', { class: 'help', style: { margin: '2px 0 8px' } }, 'Export or import a full JSON backup including all projects, versions, chat memory and settings.'),
+        h('label', { class: 'check' }, includeKeyInBackup, h('span', null, 'Include my Gemini API key in this export', h('br'), h('span', { class: 'help' }, canIncludeKey ? 'Anyone who opens this file gets your key.' : 'Unlock Admin & Security to include your key.'))),
+        h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' } },
+          h('button', { class: 'btn', type: 'button', onclick: () => IO.exportCompleteJSON(includeKeyInBackup.checked) }, iconEl('share', 'sm'), 'Export Complete Backup (JSON)'),
           h('button', { class: 'btn', type: 'button', onclick: () => { this.close(); IO.openCompleteFile(); } }, iconEl('upload', 'sm'), 'Restore Backup (JSON)…')
         )
       ),
@@ -10330,14 +10840,13 @@ const Sheets = {
       body: [ta, err, file], foot: this.foot(h('button', { class: 'btn', onclick: () => file.click() }, iconEl('upload', 'sm'), 'Open file…'), h('button', { class: 'btn plain', onclick: () => { ta.value = FB.EXAMPLE; } }, 'Load example'), h('span', { class: 'grow' }), h('button', { class: 'btn', onclick: () => this.close() }, 'Cancel'), h('button', { class: 'btn primary', onclick: go }, 'Import')) });
   },
   generate(opts) {
-    if (new URLSearchParams(location.search).has('external') && window.__fbAiEnabled !== true) { Toast.show('AI is unavailable on the Free plan.', 'warn'); return; }
     const o = opts || {};
     const ta = h('textarea', { class: 'field', rows: '4', autofocus: true, placeholder: 'Authentication service with login, JWT tokens, Redis sessions and PostgreSQL.', 'aria-label': 'Describe the system' });
     const status = h('div', { class: 'help' });
     const btn = h('button', { class: 'btn primary' }, 'Generate');
     btn.onclick = async () => {
       if (!ta.value.trim()) { ta.focus(); return; }
-      if (!Gemini.ready) { this.settings('Add your Gemini API key to generate systems with AI.'); return; }
+      if (!Gemini.ready) { this.adminSecurity({ message: 'Add your Gemini API key to generate systems with AI.', after: () => btn.onclick() }); return; }
       btn.disabled = true; status.textContent = 'Generating…'; status.style.color = '';
       try { const r = await AI.generateProject(ta.value.trim()); this.close(); IO.loadParsed({ graph: r.graph, errors: r.errors, partial: [] }, o.newProject, ta.value.trim().slice(0, 48)); }
       catch (err) { status.textContent = err.message; status.style.color = 'var(--red)'; btn.disabled = false; }
@@ -10460,7 +10969,7 @@ const Palette = {
       { label: 'Export 3D snapshot (PNG)', icon: 'share', run: () => View3D.snapshot(), ok: View3D.on },
       { label: 'Export 3D model (GLB)', icon: 'share', run: () => View3D.exportGLB(), ok: View3D.on },
       { label: 'Export GraphIR JSON', icon: 'share', run: () => IO.exportJSON(), ok: true },
-      { label: 'Export complete backup (JSON with API key)', icon: 'share', run: () => IO.exportCompleteJSON(), ok: true },
+      { label: 'Export complete backup (JSON)', icon: 'share', run: () => IO.exportCompleteJSON(false), ok: true },
       { label: 'Restore complete backup (JSON)', icon: 'upload', run: () => IO.openCompleteFile(), ok: true },
       { label: 'Save version', icon: 'bookmark', kbd: `${MOD}S`, run: () => Sheets.saveVersion(), ok: live },
       { label: 'Compare versions', icon: 'compare', run: () => Sheets.compare(), ok: Store.versions.length > 0 },
@@ -10485,6 +10994,7 @@ const Palette = {
       { label: 'Manage AI memory', icon: 'sparkle', run: () => Sheets.settings(), ok: true },
       { label: 'Keyboard shortcuts', icon: 'more', run: () => Sheets.shortcuts(), ok: true },
       { label: 'Settings', icon: 'gear', run: () => Sheets.settings(), ok: true },
+      { label: 'Admin & Security', icon: 'lock', run: () => Sheets.adminSecurity(), ok: true },
       { label: 'All projects', icon: 'home', run: () => Home.show(), ok: true }
     ].filter((c) => c.ok);
   },
@@ -10553,7 +11063,6 @@ const IO = {
       format: 'flowblocks.graphir',
       formatVersion: 1,
       exportedAt: new Date().toISOString(),
-      apiKey: Settings.getKey() || '',
       settings: Settings._load(),
       graph: Store.graph,
       versions: Store.versions,
@@ -10562,7 +11071,7 @@ const IO = {
     };
     this.download(`${this.fileBase()}.flowblocks.json`, new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); Toast.show('Exported GraphIR JSON', 'ok');
   },
-  async exportCompleteJSON() {
+  async exportCompleteJSON(includeKey) {
     try {
       const allProjects = await DB.all();
       const projectsMap = new Map();
@@ -10592,17 +11101,17 @@ const IO = {
         format: 'flowblocks.complete_backup',
         formatVersion: 1,
         exportedAt: new Date().toISOString(),
-        apiKey: Settings.getKey() || '',
         settings: Settings._load(),
         currentProjectId: Store.graph ? Store.graph.project.id : null,
         projects: Array.from(projectsMap.values()),
         chats,
         memories
       };
+      if (includeKey && Security.isUnlocked()) { backup.apiKey = Security.getGeminiKey() || ''; await Security.log('key.exported_in_backup'); }
 
       const name = `${this.fileBase()}-complete-backup-${new Date().toISOString().slice(0, 10)}.json`;
       this.download(name, new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
-      Toast.show('Exported complete backup with API key', 'ok');
+      Toast.show(includeKey && backup.apiKey ? 'Exported complete backup with API key' : 'Exported complete backup', 'ok');
     } catch (err) {
       FB.log('ERROR', 'export_complete_failed', { err: String(err && err.message || err) });
       Toast.show('Failed to export complete backup.', 'error');
@@ -10621,6 +11130,7 @@ const IO = {
    * self-contained JSON file another FlowBlocks project can import. A JSON bundle (blobs inlined
    * as base64) rather than a real .zip keeps this dependency-free, matching exportCompleteJSON. */
   async exportModuleBundle(moduleId) {
+    if (!Entitlements.moduleExport) { Bridge.upgradePrompt('Share the full picture of your work', 'Portable module export is a Pro feature. Upgrade to Pro to export one.'); return; }
     try {
       const g = Store.graph;
       const mod = g.modules.find((m) => m.id === moduleId); if (!mod) return;
@@ -10686,8 +11196,10 @@ const IO = {
       if (data.format !== 'flowblocks.complete_backup' && !data.projects && !data.apiKey && !data.settings) {
         return this.importJSON(text);
       }
-      if (typeof data.apiKey === 'string' && data.apiKey.trim()) {
-        Settings.setKey(data.apiKey.trim(), true);
+      const keyRestored = typeof data.apiKey === 'string' && !!data.apiKey.trim();
+      if (keyRestored) {
+        if (Security.isUnlocked()) await Security.setGeminiKey(data.apiKey.trim());
+        else Security.pendingKey = data.apiKey.trim();
       }
       if (data.settings && typeof data.settings === 'object') {
         for (const [k, v] of Object.entries(data.settings)) {
@@ -10726,7 +11238,12 @@ const IO = {
       } else if (Store.graph) {
         Canvas.render();
       }
-      Toast.show(`Restored complete backup (${count} project${count === 1 ? '' : 's'}, settings & API key)`, 'ok');
+      Toast.show(`Restored complete backup (${count} project${count === 1 ? '' : 's'}, settings${keyRestored ? ' & API key' : ''})`, 'ok');
+      if (Security.pendingKey) {
+        Sheets.adminSecurity({ message: 'Unlock or set up Admin & Security to finish securing the API key from this backup.' });
+      } else if (!keyRestored && !Gemini.ready) {
+        Sheets.adminSecurity({ message: 'This backup didn’t include an API key. Add one to keep using AI features — it only lives on this device.' });
+      }
     } catch (err) {
       FB.log('ERROR', 'import_complete_failed', { err: String(err && err.message || err) });
       Toast.show(err.message || 'Could not restore complete backup JSON.', 'error');
@@ -10808,8 +11325,11 @@ const IO = {
       if (data.format === 'flowblocks.complete_backup' || (data.projects && Array.isArray(data.projects))) {
         return this.importCompleteJSON(text);
       }
+      let keyFound = false;
       if (typeof data.apiKey === 'string' && data.apiKey.trim()) {
-        Settings.setKey(data.apiKey.trim(), true);
+        keyFound = true;
+        if (Security.isUnlocked()) await Security.setGeminiKey(data.apiKey.trim());
+        else Security.pendingKey = data.apiKey.trim();
       }
       if (data.settings && typeof data.settings === 'object') {
         for (const [k, v] of Object.entries(data.settings)) Settings.set(k, v);
@@ -10826,7 +11346,8 @@ const IO = {
       g.project.name = (g.project.name || 'Imported system') + (Store.graph ? '' : '');
       const rec = { id: g.project.id, name: g.project.name, updatedAt: Date.now(), graph: g, versions: Array.isArray(data.versions) ? data.versions : [], headVersionId: data.headVersionId || null, viewports: data.viewports || {} };
       await DB.put(rec); Home.open(rec.id);
-      Toast.show(`Opened ${g.project.name} as a new project${data.apiKey ? ' (API key restored)' : ''}`, 'ok');
+      Toast.show(`Opened ${g.project.name} as a new project${keyFound ? ' (API key found)' : ''}`, 'ok');
+      if (Security.pendingKey) Sheets.adminSecurity({ message: 'Unlock or set up Admin & Security to finish securing the API key from this file.' });
     } catch (err) { Toast.show(err.message || 'Could not read that JSON file.', 'error'); }
   },
   async loadParsed(r, newProject, name) {
@@ -10855,7 +11376,6 @@ const Home = {
     Store.persist.flush && Store.persist.flush();
     $('#editor-shell').classList.add('hidden'); $('#home').classList.remove('hidden');
     Settings.set('lastProject', null);
-    if (window.parent !== window && !window.__fbExternalPending) window.parent.postMessage({ source: 'flowblocks-legacy', type: 'home' }, location.origin);
     document.title = 'FlowBlocks';
     const list = (await DB.all()).sort((a, b) => b.updatedAt - a.updatedAt);
     const grid = $('#proj-grid'); grid.innerHTML = '';
@@ -10906,7 +11426,23 @@ const Home = {
     for (const m of [Canvas.els, Canvas.edgeEls, Canvas.labelEls, Canvas.frameEls]) { for (const el of m.values()) el.remove(); m.clear(); }
     $('#home').classList.add('hidden'); $('#editor-shell').classList.remove('hidden');
     Settings.set('lastProject', id);
-    if (window.parent !== window && !window.__fbExternalPending) window.parent.postMessage({ source: 'flowblocks-legacy', type: 'project', id }, location.origin);
+    document.title = `${g.project.name} — FlowBlocks`;
+    Canvas.staggerNext = true;
+    const savedVp = rec.viewports && rec.viewports.root ? { ...rec.viewports.root } : null;
+    Store.load(rec);
+    MM.lastText = ''; MM.errors = []; MM.syncFromGraph();
+    requestAnimationFrame(() => { if (savedVp) Canvas.setVp(savedVp, false); else Canvas.fit(false); });
+  },
+  /** Same editor hand-off as open(id), but for a record the React shell already loaded from
+   * Firestore/local cache and pushed down via postMessage — this never touches IndexedDB, so
+   * cloud-synced projects and this browser's offline/standalone projects stay in separate stores. */
+  openExternal(rec) {
+    const g = rec.graph;
+    for (const k of ['nodes', 'edges', 'groups', 'modules', 'notes']) if (!Array.isArray(g[k])) g[k] = [];
+    g.board = g.board || { direction: 'LR' }; g.metadata = Object.assign({ classDefs: {}, unsupported: [], schema: 2 }, g.metadata || {});
+    UI.mode = { kind: 'live' }; UI.ctx = null; UI.sel = { nodes: new Set(), edges: new Set(), group: null };
+    for (const m of [Canvas.els, Canvas.edgeEls, Canvas.labelEls, Canvas.frameEls]) { for (const el of m.values()) el.remove(); m.clear(); }
+    $('#home').classList.add('hidden'); $('#editor-shell').classList.remove('hidden');
     document.title = `${g.project.name} — FlowBlocks`;
     Canvas.staggerNext = true;
     const savedVp = rec.viewports && rec.viewports.root ? { ...rec.viewports.root } : null;
@@ -11307,6 +11843,7 @@ const View3D = {
     Toast.show(v === 'off' ? '3D atmosphere off' : v === 'rich' ? '3D atmosphere: Rich' : '3D atmosphere: Calm');
   },
   toggleOrbit() {
+    if (!Entitlements.threeDFull) { Bridge.upgradePrompt('Explore the system from every angle', 'Slow idle orbit is part of full 3D controls. Upgrade to Pro for full 3D controls and a guided tour.'); return; }
     this.orbit = !this.orbit;
     Settings.set('v3dOrbit', this.orbit);
     this.renderHud(); this.requestRender();
@@ -12086,6 +12623,7 @@ const View3D = {
     return ids.slice().sort((a, b) => (rank.get(a) || 0) - (rank.get(b) || 0));
   },
   tourPlay() {
+    if (!Entitlements.threeDFull) { Bridge.upgradePrompt('Explore the system from every angle', 'The guided tour is part of full 3D controls. Upgrade to Pro for full 3D controls and a guided tour.'); return; }
     if (!this.tour.playing) {
       this.tour.order = this.buildTourOrder();
       if (!this.tour.order.length) { Toast.show('Nothing to tour — no blocks in view.'); return; }
@@ -12251,6 +12789,7 @@ const View3D = {
   fileBase() { return IO.fileBase() + '-3d'; },
   snapshot() {
     if (!this.on) return;
+    if (!Entitlements.snapshotExport) { Bridge.upgradePrompt('Share the full picture of your work', '3D PNG snapshots are a Pro feature. Upgrade to Pro to export one.'); return; }
     const r = this.renderer; const pr = r.getPixelRatio();
     r.setPixelRatio(Math.min(3, pr * 2)); this.resize();
     this.applyCamera(); r.render(this.scene, this.camera);
@@ -12262,6 +12801,7 @@ const View3D = {
   },
   async exportGLB() {
     if (!this.on) return;
+    if (!Entitlements.glbExport) { Bridge.upgradePrompt('Bring your architecture into a 3D review', 'GLB 3D model export is a Max feature. Upgrade to Max to export one.'); return; }
     try {
       const blob = await FB.glb(this.T, this.root, (tex) => new Promise((res) => { const c = tex && tex.userData && tex.userData.canvas; if (!c) { res(null); return; } c.toBlob((b) => b ? b.arrayBuffer().then((ab) => res(new Uint8Array(ab))) : res(null), 'image/png'); }));
       IO.download(`${this.fileBase()}.glb`, blob);
@@ -12425,22 +12965,13 @@ function onKey(e) {
  * Boot
  * ==========================================================================*/
 async function boot() {
-  const external = new URLSearchParams(location.search).has('external');
-  window.__fbExternalPending = external;
   Settings.applyTheme();
   Settings.applyUiFontSize();
   Settings.applyCanvasTypography();
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => Canvas.drawMinimap());
   Canvas.init(); MM.init(); AI.init(); Palette.init();
   Store.on((evt) => App.onStore(evt));
-  if (external) Store.on((evt) => {
-    if (window.parent === window) return;
-    if (evt.kind === 'change' || evt.kind === 'versions') {
-      window.parent.postMessage({ source: 'flowblocks-legacy', type: 'dirty' }, location.origin);
-      if (Store.graph) window.parent.postMessage({ source: 'flowblocks-legacy', type: 'snapshot', record: FB.clone(Store.record()) }, location.origin);
-    }
-    if (evt.kind === 'saved' && Store.graph) window.parent.postMessage({ source: 'flowblocks-legacy', type: 'snapshot', record: FB.clone(Store.record()) }, location.origin);
-  });
+  Bridge.init();
   document.addEventListener('keydown', onKey);
   document.addEventListener('click', (e) => { const chip = e.target.closest('.cite-chip'); if (chip) AI.revealCitation(chip.dataset.mem); });
   document.addEventListener('keyup', (e) => { if (e.key === ' ') { Canvas.spaceDown = false; Canvas.stage.classList.remove('space'); } });
@@ -12450,7 +12981,7 @@ async function boot() {
   window.addEventListener('unhandledrejection', (e) => FB.log('ERROR', 'unhandled_rejection', { msg: String(e.reason && e.reason.message || e.reason) }));
 
   // toolbar
-  $('#btn-home').onclick = () => Home.show();
+  $('#btn-home').onclick = () => EXTERNAL_MODE ? Bridge.send('home') : Home.show();
   $('#btn-sidebar').onclick = () => { $('#sidebar').classList.toggle('hidden'); $('#btn-sidebar').classList.toggle('on', !$('#sidebar').classList.contains('hidden')); };
   $('#btn-inspector').onclick = () => { $('#inspector').classList.toggle('hidden'); $('#btn-inspector').classList.toggle('on', !$('#inspector').classList.contains('hidden')); };
   $('#btn-undo').onclick = () => UI.mode.kind === 'live' && Store.doUndo();
@@ -12489,13 +13020,14 @@ async function boot() {
   $('#btn-export').onclick = (e) => Menu.open(e.currentTarget, [
     { section: 'Export' }, { label: 'Copy Mermaid', fn: () => IO.copyMermaid() }, { label: 'Download .mmd', fn: () => IO.downloadMermaid() },
     { label: 'SVG image', fn: () => IO.exportSVG() }, { label: 'PNG image', fn: () => IO.exportPNG() }, { label: 'GraphIR JSON', fn: () => IO.exportJSON() },
-    { label: 'Complete backup (JSON with API key)', fn: () => IO.exportCompleteJSON() },
+    { label: 'Complete backup (JSON)', fn: () => IO.exportCompleteJSON(false) },
     ...(View3D.on ? [{ sep: true }, { section: '3D' }, { label: '3D snapshot (PNG)', fn: () => View3D.snapshot() }, { label: '3D model (GLB)', fn: () => View3D.exportGLB() }] : []),
     { sep: true }, { section: 'Import' }, { label: 'Paste Mermaid…', fn: () => Sheets.importMermaid() }, { label: 'Open file…', fn: () => IO.openFile(false) },
     { label: 'Restore complete backup (JSON)…', fn: () => IO.openCompleteFile() },
     { label: 'Import module bundle…', fn: () => IO.openModuleBundleFile() },
     { label: 'Generate with AI…', fn: () => Sheets.generate() }]);
   $('#btn-settings').onclick = () => Sheets.settings();
+  $('#btn-admin-security').onclick = () => Sheets.adminSecurity();
   $('#btn-search').onclick = () => Palette.open(true);
   $('#btn-help').onclick = () => Sheets.shortcuts();
   const pn = $('#proj-name');
@@ -12526,41 +13058,19 @@ async function boot() {
 
   App.sideTab = Settings.get('sidebarTab') || 'structure';
   App.setSideTab(App.sideTab);
-  const route = new URLSearchParams(location.search);
-  const requestedProject = route.get('project');
-  const dashboardRequested = route.get('view') === 'dashboard';
+  if (EXTERNAL_MODE) {
+    // The React shell owns project selection and cloud sync — it pushes the record to load via
+    // postMessage (handled in Bridge.init()) instead of this file reading its own IndexedDB.
+    App.updateGroupsToModulesBtn();
+    return;
+  }
   const last = Settings.get('lastProject');
   const all = await DB.all();
-  if (external) await Home.show();
-  else if (requestedProject && all.some((p) => p.id === requestedProject)) await Home.open(requestedProject);
-  else if (dashboardRequested && all.length) await Home.show();
-  else if (last && all.some((p) => p.id === last)) await Home.open(last);
+  if (last && all.some((p) => p.id === last)) await Home.open(last);
   else if (!all.length) await Home.create('Learning intervention flow', FB.EXAMPLE);
   else await Home.show();
   App.updateGroupsToModulesBtn();
-  if (external && window.parent !== window) window.parent.postMessage({ source: 'flowblocks-legacy', type: 'ready' }, location.origin);
 }
-window.addEventListener('message', async (event) => {
-  if (window.parent === window || event.source !== window.parent || event.origin !== location.origin || !new URLSearchParams(location.search).has('external')) return;
-  const message = event.data || {};
-  if (message.source !== 'flowblocks-react') return;
-  if (message.type === 'config') {
-    window.__fbAiEnabled = message.aiEnabled === true;
-    $('#aidock').classList.toggle('hidden', !window.__fbAiEnabled);
-    $('#empty-ai').classList.toggle('hidden', !window.__fbAiEnabled);
-  }
-  if (message.type === 'load' && message.record && message.record.graph) {
-    try {
-      await DB.put(FB.clone(message.record));
-      window.__fbExternalPending = false;
-      await Home.open(message.record.id);
-    } catch (error) {
-      FB.log('ERROR', 'external_load_failed', { err: String(error) });
-      Toast.show('Could not open this project.', 'error');
-    }
-  }
-  if (message.type === 'save-status') App.setSaveState(message.label || '');
-});
 document.addEventListener('DOMContentLoaded', () => { boot().catch((err) => { FB.log('ERROR', 'boot_failed', { err: String(err && err.stack || err) }); Toast.show('FlowBlocks failed to start. Reload the page.', 'error'); }); });
 
 </script>

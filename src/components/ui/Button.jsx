@@ -8,7 +8,8 @@ import React from 'react';
  * variant: 'default' | 'primary' | 'plain' | 'danger'
  * as: element or component to render (defaults to 'button'); pass Link for navigation
  */
-export default function Button({ variant = 'default', size, solid, as: As = 'button', className = '', ...props }) {
+const Button = React.forwardRef(function Button({ variant = 'default', size, solid, as: As = 'button', className = '', ...props }, ref) {
   const classes = ['btn', variant !== 'default' && variant, solid && 'solid', size, className].filter(Boolean).join(' ');
-  return <As className={classes} {...props} />;
-}
+  return <As ref={ref} className={classes} {...props} />;
+});
+export default Button;

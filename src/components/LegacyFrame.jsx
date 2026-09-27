@@ -1,26 +1,48 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '../firebase/config.js';
 
-export default function LegacyFrame({ kind = 'editor', record, aiEnabled = false, saveStatus = '', onSnapshot, onDirty, onHome }) {
+export default function LegacyFrame({ kind = 'editor', record, entitlements, aiUsage, saveStatus = '', onSnapshot, onDirty, onHome, onUpgradePrompt }) {
   const frame = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const [source] = useState(() => kind === 'landing' ? '/legacy/landingpage.html' : '/legacy/flowblocks.html?external=1');
 
   useEffect(() => {
     if (kind !== 'editor') return;
-    function receive(event) {
+    function post(msg) { frame.current?.contentWindow?.postMessage({ source: 'flowblocks-react', ...msg }, location.origin); }
+
+    async function receive(event) {
       if (event.origin !== location.origin || event.source !== frame.current?.contentWindow || event.data?.source !== 'flowblocks-legacy') return;
       const message = event.data;
       if (message.type === 'ready') {
-        frame.current.contentWindow.postMessage({ source: 'flowblocks-react', type: 'config', aiEnabled }, location.origin);
-        frame.current.contentWindow.postMessage({ source: 'flowblocks-react', type: 'load', record }, location.origin);
+        post({ type: 'config', entitlements, aiUsage });
+        post({ type: 'load', record });
       }
       if (message.type === 'home') onHome?.();
       if (message.type === 'dirty') onDirty?.();
       if (message.type === 'snapshot' && message.record?.id === record?.id) onSnapshot?.(message.record);
+      if (message.type === 'upgrade-prompt') onUpgradePrompt?.(message.action, message.benefit);
+      // AI calls are proxied through the parent, which already holds the authenticated Firebase
+      // Functions client — the legacy editor never gets a model key of its own (managed AI gateway).
+      if (message.type === 'ai-request') {
+        if (!functions) { post({ type: 'ai-response', requestId: message.requestId, error: { message: 'AI is unavailable right now.' } }); return; }
+        try {
+          const { data } = await httpsCallable(functions, 'aiGateway')(message.payload);
+          post({ type: 'ai-response', requestId: message.requestId, data });
+        } catch (err) {
+          post({ type: 'ai-response', requestId: message.requestId, error: { message: err.message, code: err.code, details: err.details } });
+        }
+      }
     }
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [kind, record, aiEnabled, onSnapshot, onDirty, onHome]);
+  }, [kind, record, entitlements, aiUsage, onSnapshot, onDirty, onHome, onUpgradePrompt]);
+
+  useEffect(() => {
+    if (kind === 'editor' && loaded) {
+      frame.current?.contentWindow?.postMessage({ source: 'flowblocks-react', type: 'config', entitlements, aiUsage }, location.origin);
+    }
+  }, [kind, loaded, entitlements, aiUsage]);
 
   useEffect(() => {
     if (kind === 'editor' && frame.current?.contentWindow) {

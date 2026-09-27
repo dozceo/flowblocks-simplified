@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import LegacyFrame from '../components/LegacyFrame.jsx';
+import UpgradeSheet from '../components/UpgradeSheet.jsx';
 import { useAuth } from '../features/auth/AuthContext.jsx';
-import { canUseAI } from '../features/entitlements.js';
+import { entitlementsFor } from '../features/entitlements.js';
+import { watchAiUsage } from '../services/billingService.js';
 import { cachePut } from '../services/localProjectCache.js';
 import { getProject, saveProjectRecord } from '../services/projectService.js';
 
@@ -13,6 +15,10 @@ export default function EditorPage() {
   const [project, setProject] = useState(null);
   const [status, setStatus] = useState('Loading…');
   const [error, setError] = useState(null);
+  const [aiUsage, setAiUsage] = useState(null);
+  const [upgradePrompt, setUpgradePrompt] = useState(null);
+
+  useEffect(() => watchAiUsage(user.uid, setAiUsage), [user.uid]);
   const projectRef = useRef(null);
   const latestRef = useRef(null);
   const savingRef = useRef(false);
@@ -90,7 +96,23 @@ export default function EditorPage() {
   try { record = JSON.parse(project.serializedState); }
   catch { return <main className="shell-page"><Link to="/app">← Projects</Link><h1>Could not read project</h1><p>The saved project data is invalid.</p></main>; }
   return <>
-    <LegacyFrame kind="editor" record={record} aiEnabled={canUseAI(profile.plan)} saveStatus={status} onSnapshot={onSnapshot} onDirty={onDirty} onHome={onHome} />
+    <LegacyFrame
+      kind="editor"
+      record={record}
+      entitlements={{ plan: profile.plan, ...entitlementsFor(profile.plan) }}
+      aiUsage={aiUsage}
+      saveStatus={status}
+      onSnapshot={onSnapshot}
+      onDirty={onDirty}
+      onHome={onHome}
+      onUpgradePrompt={(action, benefit) => setUpgradePrompt({ action, benefit })}
+    />
     {error && <div className="sync-alert" role="alert">{error}</div>}
+    <UpgradeSheet
+      open={!!upgradePrompt}
+      action={upgradePrompt?.action || ''}
+      benefit={upgradePrompt?.benefit || ''}
+      onClose={() => setUpgradePrompt(null)}
+    />
   </>;
 }
