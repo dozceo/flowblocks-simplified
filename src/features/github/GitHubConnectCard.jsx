@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Button from '../../components/ui/Button.jsx';
+import { LoadingRow } from '../../components/ui/Spinner.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { createInstallState, disconnectInstallation, analyzeRepository, watchInstallations } from '../../services/githubService.js';
 import RepoPicker from './RepoPicker.jsx';
@@ -77,7 +78,7 @@ export default function GitHubConnectCard({ onClose, returnFocusRef }) {
       />
     </>;
   } else if (step.kind === 'analyzing') {
-    body = <div className="gh-step"><p role="status">Analyzing {step.repo.fullName}@{step.branch}… this can take a few seconds.</p></div>;
+    body = <div className="gh-step"><LoadingRow center>Analyzing {step.repo.fullName}@{step.branch}… this can take a few seconds.</LoadingRow></div>;
   } else if (step.kind === 'preview') {
     body = <ImportPreview
       installationId={step.installationId} repo={step.repo} branch={step.branch} result={step.result}
@@ -88,12 +89,12 @@ export default function GitHubConnectCard({ onClose, returnFocusRef }) {
     body = <div className="gh-step">
       <h2>Clone repo</h2>
       {connectError && <p className="notice error" role="alert">{connectError}</p>}
-      {installations === null && <p role="status">Loading…</p>}
+      {installations === null && <LoadingRow>Loading…</LoadingRow>}
       {installations && installations.length === 0 && (
         <>
           <p>Connect the FlowBlocks GitHub App to read a repository's structure and generate a system map from it. FlowBlocks only requests read-only Metadata and Contents access — never write access, never a personal token.</p>
           <div className="gh-step-actions">
-            <Button type="button" variant="primary" onClick={connect} disabled={connecting}>{connecting ? 'Opening GitHub…' : 'Connect GitHub'}</Button>
+            <Button type="button" variant="primary" onClick={connect} loading={connecting}>{connecting ? 'Opening GitHub…' : 'Connect GitHub'}</Button>
           </div>
         </>
       )}
@@ -118,7 +119,7 @@ export default function GitHubConnectCard({ onClose, returnFocusRef }) {
             ))}
           </ul>
           <div className="gh-step-actions">
-            <Button type="button" variant="plain" onClick={connect} disabled={connecting}>{connecting ? 'Opening GitHub…' : 'Connect another account'}</Button>
+            <Button type="button" variant="plain" onClick={connect} loading={connecting}>{connecting ? 'Opening GitHub…' : 'Connect another account'}</Button>
           </div>
         </>
       )}

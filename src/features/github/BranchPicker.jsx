@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Button from '../../components/ui/Button.jsx';
+import { LoadingRow } from '../../components/ui/Spinner.jsx';
 import { listBranches } from '../../services/githubService.js';
 
 export default function BranchPicker({ installationId, repo, onSelect, onBack }) {
@@ -25,7 +26,7 @@ export default function BranchPicker({ installationId, repo, onSelect, onBack })
       <h2>{repo.fullName}</h2>
     </div>
     {error && <p className="notice error" role="alert">{error}</p>}
-    {!branches && !error && <p role="status">Loading branches…</p>}
+    {!branches && !error && <LoadingRow>Loading branches…</LoadingRow>}
     {branches && (
       <>
         <label className="gh-branch-label">

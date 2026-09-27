@@ -6,6 +6,7 @@ import Button from '../components/ui/Button.jsx';
 import Panel from '../components/ui/Panel.jsx';
 import Toolbar from '../components/ui/Toolbar.jsx';
 import Logo from '../components/ui/Logo.jsx';
+import { LoadingRow } from '../components/ui/Spinner.jsx';
 
 function OverviewPanel() {
   const [data, setData] = useState(null);
@@ -23,7 +24,7 @@ function OverviewPanel() {
     <Panel>
       <h1>Overview</h1>
       {error && <p className="notice error" role="alert">{error}</p>}
-      {!data && !error && <p>Loading…</p>}
+      {!data && !error && <LoadingRow>Loading…</LoadingRow>}
       {data && <dl className="info-list">
         <div><dt>Total users</dt><dd>{data.users.total}</dd></div>
         <div><dt>Free</dt><dd>{data.users.free}</dd></div>
@@ -67,7 +68,7 @@ function UsersPanel() {
         <Button type="submit" variant="plain">Search</Button>
       </form>
       {error && <p className="notice error" role="alert">{error}</p>}
-      {!users && !error && <p>Loading…</p>}
+      {!users && !error && <LoadingRow>Loading…</LoadingRow>}
       {users && users.length === 0 && <p>No users found.</p>}
       {users && users.length > 0 && <table className="admin-table">
         <thead><tr><th>Email</th><th>Plan</th><th>Signed up</th></tr></thead>

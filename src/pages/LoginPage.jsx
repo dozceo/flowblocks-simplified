@@ -33,7 +33,7 @@ export default function LoginPage() {
     <form onSubmit={submit}>
       <label>Email<input className="field" required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       {mode !== 'reset' && <label>Password<input className="field" required minLength={mode === 'register' ? 6 : undefined} type="password" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} /></label>}
-      <Button type="submit" variant="primary" className="block" disabled={busy || !configured}>{submitLabel}</Button>
+      <Button type="submit" variant="primary" className="block" loading={busy} disabled={!configured}>{submitLabel}</Button>
     </form>
     {mode !== 'reset' && <Button type="button" className="block" style={{ marginTop: 12 }} disabled={busy || !configured} onClick={() => perform(googleLogin)}>Continue with Google</Button>}
     {message && <p role="status" className="auth-message" style={{ marginTop: 16 }}>{message}</p>}

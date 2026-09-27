@@ -1,5 +1,5 @@
-import React from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import React, { useRef } from 'react';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import ProtectedRoute from '../components/ProtectedRoute.jsx';
 import AdminRoute from '../components/AdminRoute.jsx';
@@ -19,8 +19,22 @@ import PaymentSuccessPage from '../pages/PaymentSuccessPage.jsx';
 import BillingPage from '../pages/BillingPage.jsx';
 import BillingErrorPage from '../pages/BillingErrorPage.jsx';
 
+/** Full-bleed iframe routes run their own launch → content handoff (LegacyFrame), so they skip the page fade. */
+const isFrameRoute = (path) => path === '/' || /^\/app\/[^/]+/.test(path);
+
+/** Soft opacity fade between shell pages. Keyed on the path so each navigation replays it once.
+ * The very first page skips it: the boot splash → LaunchScreen handoff must not blink. */
+function RouteStage({ children }) {
+  const { pathname } = useLocation();
+  const initialPath = useRef(pathname);
+  const navigated = useRef(false);
+  if (pathname !== initialPath.current) navigated.current = true;
+  if (isFrameRoute(pathname)) return children;
+  return <div className={navigated.current ? 'route-stage' : undefined} key={pathname}>{children}</div>;
+}
+
 export default function App() {
-  return <ErrorBoundary><AuthProvider><BrowserRouter><Routes>
+  return <ErrorBoundary><AuthProvider><BrowserRouter><RouteStage><Routes>
     <Route path="/" element={<LandingPage />} />
     <Route path="/login" element={<LoginPage />} />
     <Route path="/app" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
@@ -35,5 +49,5 @@ export default function App() {
     <Route path="/billing/error/:kind" element={<ProtectedRoute><BillingErrorPage /></ProtectedRoute>} />
     <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
     <Route path="*" element={<NotFoundPage />} />
-  </Routes></BrowserRouter></AuthProvider></ErrorBoundary>;
+  </Routes></RouteStage></BrowserRouter></AuthProvider></ErrorBoundary>;
 }

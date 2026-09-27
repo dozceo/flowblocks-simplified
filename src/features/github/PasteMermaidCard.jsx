@@ -101,7 +101,7 @@ export default function PasteMermaidCard({ onClose, returnFocusRef }) {
         {error && <p className="notice error" role="alert">{error}</p>}
         <div className="gh-step-actions">
           <Button type="button" onClick={close} disabled={busy}>Cancel</Button>
-          <Button type="button" variant="primary" onClick={submit} disabled={busy || !text.trim()}>Paste Mermaid</Button>
+          <Button type="button" variant="primary" onClick={submit} loading={busy} disabled={!text.trim()}>Paste Mermaid</Button>
         </div>
       </div>
     </div>

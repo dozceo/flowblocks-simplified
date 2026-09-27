@@ -24,7 +24,7 @@ export default function PaymentSuccessPage() {
       <div className="sub-content sub-content--narrow">
         <div className="flow-card" style={{ textAlign: 'center' }}>
           <div className="status-icon ok" style={{ margin: '0 auto 18px' }} aria-hidden="true">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M4 12l5 5L20 6" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M4 12l5 5L20 6" pathLength="1" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </div>
           <h1>You're on {TIER_LABEL[tier] || 'a paid plan'}</h1>
           <dl className="flow-summary" style={{ textAlign: 'left' }}>

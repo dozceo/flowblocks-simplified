@@ -1,0 +1,102 @@
+/* ============================================================================
+ * In-between states: launch screen, activity indicator, skeletons, route and
+ * sheet transitions. Workspace-grade motion — calm, short, transform/opacity
+ * only. Every animation here has a reduced-motion fallback at the bottom.
+ * ==========================================================================*/
+
+/* ---------- launch screen (boot splash in index.html is pixel-matched to this) ---------- */
+.launch {
+  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px;
+  background: var(--window); color: var(--label-2);
+  animation: fb-fade-in var(--t-slow) var(--ease-out) both;
+}
+.launch.is-leaving { animation: fb-fade-out var(--t-med) var(--ease-in) both; pointer-events: none; }
+.launch-stack { display: grid; justify-items: center; gap: 22px; text-align: center; max-width: 36ch; }
+.launch-tile {
+  width: 72px; height: 72px; display: grid; place-items: center;
+  border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--block-shadow);
+}
+.launch-label { min-height: 1.5em; margin: 0; font-size: 13px; line-height: 1.5; letter-spacing: -0.005em; }
+.launch-label span { display: inline-block; animation: fb-rise-in var(--t-med) var(--ease-out) both; }
+.launch-hint-slot { min-height: 36px; margin-top: -10px; } /* reserved so the tile never shifts when a hint appears */
+.launch-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--label-3); animation: fb-rise-in var(--t-slow) var(--ease-out) both; }
+
+/* The mark: blue block holds, the connector draws, the green block arrives, then all settle.
+ * One period shared by every launch surface; LaunchScreen phase-locks it to the page clock so
+ * consecutive loaders (auth → project → editor) read as one continuous animation. */
+.fb-mark-anim .mk-link { stroke-dasharray: 1; animation: fb-mk-link var(--mark-period) var(--ease) infinite both; }
+.fb-mark-anim .mk-to { transform-box: fill-box; transform-origin: center; animation: fb-mk-to var(--mark-period) var(--ease-out) infinite both; }
+.fb-mark-anim .mk-from { transform-box: fill-box; transform-origin: center; animation: fb-mk-from var(--mark-period) var(--ease) infinite both; }
+.fb-mark-anim .mk-link, .fb-mark-anim .mk-to, .fb-mark-anim .mk-from { animation-delay: var(--mark-phase, 0ms); }
+@keyframes fb-mk-link {
+  0%, 8% { stroke-dashoffset: 1; opacity: 1; }
+  42% { stroke-dashoffset: 0; opacity: 1; }
+  82% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes fb-mk-to {
+  0%, 36% { opacity: 0.18; transform: scale(0.82); }
+  54% { opacity: 1; transform: scale(1); }
+  82% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0.18; transform: scale(0.82); }
+}
+@keyframes fb-mk-from {
+  0%, 100% { transform: scale(1); }
+  12% { transform: scale(0.94); }
+  26% { transform: scale(1); }
+}
+
+/* ---------- activity indicator (Apple 8-spoke) ---------- */
+.fb-spinner { flex: none; display: inline-block; color: var(--label-3); animation: fb-spin 0.8s steps(8, end) infinite; }
+.btn .fb-spinner { color: currentColor; }
+.loading-row { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: var(--label-2); font-size: 14px; line-height: 1.45; }
+.loading-row--center { justify-content: center; margin: 28px 0; }
+.btn[aria-busy="true"] { cursor: progress; }
+.btn[aria-busy="true"]:disabled { opacity: 0.82; } /* in progress, not unavailable — keep it solid */
+
+/* ---------- skeletons (dashboard) ---------- */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skel { background: var(--fill-2); border-radius: var(--r-xs); animation: fb-skel 1.6s var(--ease) infinite; animation-delay: calc(var(--i, 0) * 120ms); }
+.proj-card--skeleton { cursor: default; pointer-events: none; box-shadow: var(--block-shadow); animation: fb-fade-in var(--t-slow) var(--ease-out) 140ms both; }
+.proj-card--skeleton .proj-thumb { background: var(--fill-3); }
+.skel-line { height: 11px; margin: 3px 0; }
+.skel-line--title { width: 62%; height: 13px; margin-bottom: 8px; }
+.skel-line--meta { width: 44%; }
+@keyframes fb-skel { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+/* Real cards settle in once, capped so a large grid never waits on its tail. */
+.proj-grid > .proj-card:not(.proj-card--skeleton) { animation: fb-rise-in var(--t-slow) var(--ease-out) backwards; animation-delay: calc(min(var(--i, 0), 8) * 28ms); }
+
+/* ---------- route + sheet transitions ---------- */
+/* Opacity only: a transform here would become the containing block for position:fixed
+ * children (launch screen, sync alert, modals) mid-animation. */
+.route-stage { animation: fb-fade-in 260ms var(--ease-out) backwards; }
+.modal-backdrop, .upgrade-sheet-backdrop { animation: fb-fade-in var(--t-med) var(--ease-out) both; }
+.modal-backdrop > .panel, .upgrade-sheet { animation: fb-sheet-up var(--t-slow) var(--ease-out) both; }
+.sync-alert { animation: fb-rise-in var(--t-slow) var(--ease-out) both; }
+.notice { animation: fb-fade-in var(--t-med) var(--ease-out) both; }
+
+/* ---------- status confirmations ---------- */
+.status-icon { animation: fb-pop var(--t-slow) var(--spring) both; }
+.status-icon.ok path { stroke-dasharray: 1; animation: fb-draw 420ms var(--ease-out) 160ms both; }
+
+@keyframes fb-fade-in { from { opacity: 0; } }
+@keyframes fb-fade-out { to { opacity: 0; } }
+@keyframes fb-rise-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes fb-sheet-up { from { opacity: 0; transform: translateY(10px) scale(0.985); } }
+@keyframes fb-pop { from { opacity: 0; transform: scale(0.6); } }
+@keyframes fb-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes fb-spin { to { transform: rotate(360deg); } }
+
+/* ---------- reduced motion: keep state, drop movement ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .launch, .launch.is-leaving, .launch-label span, .launch-hint,
+  .route-stage, .modal-backdrop, .upgrade-sheet-backdrop, .modal-backdrop > .panel, .upgrade-sheet,
+  .sync-alert, .notice, .status-icon, .status-icon.ok path,
+  .proj-card--skeleton, .proj-grid > .proj-card:not(.proj-card--skeleton) { animation: none; }
+  .launch.is-leaving { opacity: 0; transition: opacity 120ms linear; }
+  .fb-mark-anim .mk-link, .fb-mark-anim .mk-to, .fb-mark-anim .mk-from { animation: none; stroke-dashoffset: 0; opacity: 1; transform: none; }
+  /* The spinner is essential feedback — slowed, not removed. */
+  .fb-spinner { animation-duration: 1.6s; }
+  .skel { animation: none; }
+}

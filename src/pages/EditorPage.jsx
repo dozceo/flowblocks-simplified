@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import LegacyFrame from '../components/LegacyFrame.jsx';
 import UpgradeSheet from '../components/UpgradeSheet.jsx';
+import Button from '../components/ui/Button.jsx';
+import LaunchScreen from '../components/ui/LaunchScreen.jsx';
+import StatePage from '../components/ui/StatePage.jsx';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { entitlementsFor } from '../features/entitlements.js';
 import { watchAiUsage } from '../services/billingService.js';
@@ -99,10 +102,11 @@ export default function EditorPage() {
     }
   }, [project, flush]);
 
-  if (!project) return <main className="shell-page" role="status"><Link to="/app">← Projects</Link><p>{error || 'Loading project…'}</p></main>;
+  if (!project && error) return <StatePage title="Could not open project" message={error}><Button as={Link} to="/app" variant="primary">Back to projects</Button></StatePage>;
+  if (!project) return <LaunchScreen label="Opening project…" />;
   let record;
   try { record = JSON.parse(project.serializedState); }
-  catch { return <main className="shell-page"><Link to="/app">← Projects</Link><h1>Could not read project</h1><p>The saved project data is invalid.</p></main>; }
+  catch { return <StatePage title="Could not read project" message="The saved project data is invalid."><Button as={Link} to="/app" variant="primary">Back to projects</Button></StatePage>; }
   return <>
     <LegacyFrame
       kind="editor"

@@ -4871,6 +4871,9 @@ const Bridge = {
           if (r.graph) IO.loadParsed(r, false);
           else Toast.show(r.errors[0].msg, 'error');
         }
+        // Tell the shell the project is on screen (viewport applied in openExternal's rAF) so its
+        // launch screen can crossfade away over the block stagger instead of revealing empty chrome.
+        requestAnimationFrame(() => requestAnimationFrame(() => this.send('opened')));
       }
       if (msg.type === 'save-status') document.title = msg.label ? `${msg.label} — ${document.title.replace(/^[^—]+—\s*/, '')}` : document.title;
       if (msg.type === 'ai-response') {

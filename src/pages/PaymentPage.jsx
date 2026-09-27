@@ -6,6 +6,7 @@ import { loadRazorpayCheckout, openSubscriptionCheckout, startSubscription } fro
 import Button from '../components/ui/Button.jsx';
 import Toolbar from '../components/ui/Toolbar.jsx';
 import Logo from '../components/ui/Logo.jsx';
+import { LoadingRow } from '../components/ui/Spinner.jsx';
 
 const TIER_LABEL = { pro: 'Pro', max: 'Max' };
 
@@ -68,7 +69,7 @@ export default function PaymentPage() {
           <h1>{TIER_LABEL[tier]} — authorize your payment method</h1>
           <p className="sub-lede" style={{ marginBottom: 0 }}>FlowBlocks never sees your card, UPI, or bank details. The next step opens Razorpay's own secure checkout.</p>
 
-          {loading ? <p role="status">Preparing checkout…</p> : (
+          {loading ? <LoadingRow center>Preparing checkout…</LoadingRow> : (
             <>
               <dl className="flow-summary">
                 <div className="flow-summary__row"><dt>Plan</dt><dd>{TIER_LABEL[tier]}</dd></div>
@@ -81,7 +82,7 @@ export default function PaymentPage() {
               <p className="flow-note">Cancelling {trial ? 'before the first charge date above prevents that charge entirely' : 'keeps access until the end of your current paid period'}. Downgrading or cancelling never deletes projects, versions, or exports.</p>
               {error && <p className="notice error" role="alert">{error}</p>}
               <div className="flow-actions">
-                <Button type="button" variant="primary" onClick={pay} disabled={opening || !sub}>{opening ? 'Opening Razorpay…' : 'Authorize with Razorpay'}</Button>
+                <Button type="button" variant="primary" onClick={pay} loading={opening} disabled={!sub}>{opening ? 'Opening Razorpay…' : 'Authorize with Razorpay'}</Button>
                 <Button as={Link} to="/plans" variant="plain">Cancel</Button>
               </div>
             </>

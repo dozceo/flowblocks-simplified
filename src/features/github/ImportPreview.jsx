@@ -111,7 +111,7 @@ export default function ImportPreview({ installationId, repo, branch, result, on
     </div>
     <div className="gh-step-actions">
       <Button type="button" onClick={onCancel} disabled={busy}>Cancel</Button>
-      <Button type="button" variant="primary" onClick={createFromImport} disabled={busy || !finalNodes.length}>Create FlowBlocks Project</Button>
+      <Button type="button" variant="primary" onClick={createFromImport} loading={busy} disabled={!finalNodes.length}>Create FlowBlocks Project</Button>
     </div>
   </div>;
 }

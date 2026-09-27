@@ -5,6 +5,9 @@ import { useAuth } from '../features/auth/AuthContext.jsx';
 import { AdminService } from '../features/admin/adminService.js';
 import Button from './ui/Button.jsx';
 import Panel from './ui/Panel.jsx';
+import LaunchScreen from './ui/LaunchScreen.jsx';
+import StatePage from './ui/StatePage.jsx';
+import { LoadingRow } from './ui/Spinner.jsx';
 
 const ADMIN_EMAIL = 'dozschizo@gmail.com';
 
@@ -63,24 +66,20 @@ export default function AdminRoute({ children }) {
     } finally { setBusy(false); }
   }
 
-  if (authLoading) return <main className="shell-page" role="status"><p>Loading…</p></main>;
+  if (authLoading) return <LaunchScreen label="Loading…" />;
   if (!user) return <Navigate to="/login" replace state={{ from: '/admin' }} />;
   if (!isAdminUser) {
-    return <main className="shell-page"><Panel>
-      <h1>Not authorized</h1>
-      <p>This account does not have admin access.</p>
+    return <StatePage title="Not authorized" message="This account does not have admin access.">
       <Button as={Link} to="/app" variant="primary">Return to workspace</Button>
-    </Panel></main>;
+    </StatePage>;
   }
 
-  if (state.phase === 'checking') return <main className="shell-page" role="status"><p>Checking admin access…</p></main>;
+  if (state.phase === 'checking') return <LaunchScreen label="Checking admin access…" />;
 
   if (state.phase === 'error') {
-    return <main className="shell-page"><Panel>
-      <h1>Admin access unavailable</h1>
-      <p className="notice error" role="alert">{state.error}</p>
+    return <StatePage title="Admin access unavailable" message={<span role="alert">{state.error}</span>}>
       <Button type="button" variant="primary" onClick={refreshStatus}>Retry</Button>
-    </Panel></main>;
+    </StatePage>;
   }
 
   if (state.phase === 'enroll') {
@@ -95,10 +94,10 @@ export default function AdminRoute({ children }) {
             value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
         </label>
         {state.error && <p className="notice error" role="alert">{state.error}</p>}
-        <Button type="button" variant="primary" className="block" disabled={busy || code.length !== 6} onClick={submitCode}>
+        <Button type="button" variant="primary" className="block" loading={busy} disabled={code.length !== 6} onClick={submitCode}>
           {busy ? 'Verifying…' : 'Confirm and continue'}
         </Button>
-      </> : <p>Preparing your authenticator…</p>}
+      </> : <LoadingRow>Preparing your authenticator…</LoadingRow>}
     </Panel></main>;
   }
 
@@ -112,7 +111,7 @@ export default function AdminRoute({ children }) {
           onKeyDown={(e) => { if (e.key === 'Enter' && code.length === 6) submitCode(); }} />
       </label>
       {state.error && <p className="notice error" role="alert">{state.error}</p>}
-      <Button type="button" variant="primary" className="block" disabled={busy || code.length !== 6} onClick={submitCode}>
+      <Button type="button" variant="primary" className="block" loading={busy} disabled={code.length !== 6} onClick={submitCode}>
         {busy ? 'Verifying…' : 'Unlock admin'}
       </Button>
     </Panel></main>;

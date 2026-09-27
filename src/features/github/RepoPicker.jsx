@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Button from '../../components/ui/Button.jsx';
+import { LoadingRow } from '../../components/ui/Spinner.jsx';
 import { listRepositories } from '../../services/githubService.js';
 
 function timeAgo(iso) {
@@ -36,7 +37,7 @@ export default function RepoPicker({ installationId, onSelect, onBack }) {
     </div>
     {error && <p className="notice error" role="alert">{error}</p>}
     {!error && <input className="field gh-search" placeholder="Search repositories…" value={search} onChange={(e) => setSearch(e.target.value)} />}
-    {!repos && !error && <p role="status">Loading repositories…</p>}
+    {!repos && !error && <LoadingRow>Loading repositories…</LoadingRow>}
     {repos && !repos.length && (
       <p className="empty-hint">No repositories are accessible to this installation. <a href="https://github.com/settings/installations" target="_blank" rel="noopener noreferrer">Manage access on GitHub</a>.</p>
     )}

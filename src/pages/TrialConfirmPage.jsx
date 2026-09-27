@@ -60,7 +60,7 @@ export default function TrialConfirmPage() {
 
           {error && <p className="notice error" role="alert">{error}</p>}
           <div className="flow-actions">
-            <Button type="button" variant="primary" onClick={confirm} disabled={busy}>{busy ? 'Setting up…' : 'Confirm and continue'}</Button>
+            <Button type="button" variant="primary" onClick={confirm} loading={busy}>{busy ? 'Setting up…' : 'Confirm and continue'}</Button>
             <Button as={Link} to="/plans" variant="plain">Cancel</Button>
           </div>
         </div>

@@ -47,7 +47,7 @@ function ProjectThumb({ graph }) {
   );
 }
 
-function ProjectCard({ project, busy, editing, draftName, onDraftName, onOpen, onRenameStart, onRenameSubmit, onRenameCancel, onDuplicate, onDelete, menuOpen, onToggleMenu }) {
+function ProjectCard({ project, index = 0, busy, editing, draftName, onDraftName, onOpen, onRenameStart, onRenameSubmit, onRenameCancel, onDuplicate, onDelete, menuOpen, onToggleMenu }) {
   const graph = useMemo(() => parseGraph(project), [project.serializedState]);
   const blockCount = graph?.nodes?.length ?? 0;
 
@@ -60,7 +60,7 @@ function ProjectCard({ project, busy, editing, draftName, onDraftName, onOpen, o
   }
 
   return (
-    <div className="proj-card" role="button" tabIndex={0} onClick={cardClick} onKeyDown={cardKey}>
+    <div className="proj-card" role="button" tabIndex={0} onClick={cardClick} onKeyDown={cardKey} style={{ '--i': index }}>
       <div className="proj-thumb"><ProjectThumb graph={graph} /></div>
       <div className="proj-meta">
         {editing ? (
@@ -96,6 +96,19 @@ function ProjectCard({ project, busy, editing, draftName, onDraftName, onOpen, o
           <button type="button" className="danger" onClick={() => { onToggleMenu(project.id); onDelete(project.id); }} disabled={busy}>Delete…</button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Placeholder cards with the exact .proj-card geometry, so the grid doesn't reflow when projects arrive. */
+function ProjectCardSkeleton({ index }) {
+  return (
+    <div className="proj-card proj-card--skeleton" aria-hidden="true" style={{ '--i': index }}>
+      <div className="proj-thumb" />
+      <div className="proj-meta">
+        <div className="skel skel-line skel-line--title" style={{ '--i': index }} />
+        <div className="skel skel-line skel-line--meta" style={{ '--i': index }} />
+      </div>
     </div>
   );
 }
@@ -229,7 +242,10 @@ export default function DashboardPage() {
       {error && <p className="notice error" role="alert">{error}</p>}
       {notice && <p className="notice" role="status">{notice}</p>}
       <h2>Recent projects</h2>
-      {loading ? <p role="status">Loading projects…</p> : <>
+      {loading ? <>
+        <p className="visually-hidden" role="status">Loading projects…</p>
+        <div className="proj-grid">{[0, 1, 2].map((i) => <ProjectCardSkeleton key={i} index={i} />)}</div>
+      </> : <>
         <div className="proj-grid">
           <button type="button" className="new-card" onClick={addProject} disabled={busy}>
             <div>
@@ -237,9 +253,10 @@ export default function DashboardPage() {
               New project
             </div>
           </button>
-          {projects.map((project) => (
+          {projects.map((project, index) => (
             <ProjectCard
               key={project.id}
+              index={index + 1}
               project={project}
               busy={busy}
               editing={editingId === project.id}

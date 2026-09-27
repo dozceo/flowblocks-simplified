@@ -5,6 +5,7 @@ import { watchSubscription } from '../services/billingService.js';
 import Button from '../components/ui/Button.jsx';
 import Toolbar from '../components/ui/Toolbar.jsx';
 import Logo from '../components/ui/Logo.jsx';
+import Spinner from '../components/ui/Spinner.jsx';
 
 const TIER_LABEL = { pro: 'Pro', max: 'Max' };
 
@@ -47,7 +48,7 @@ export default function PaymentProcessingPage() {
       <Toolbar left={<Link to="/app"><Logo /></Link>} right={null} />
       <div className="sub-content sub-content--narrow">
         <div className="flow-card" style={{ textAlign: 'center' }}>
-          <div className="processing-spin" style={{ margin: '8px auto 20px' }} role="status" aria-label="Verifying" />
+          <div className="processing-spin" role="status"><Spinner size={36} label="Verifying" /></div>
           <h1>Verifying your {tier && TIER_LABEL[tier] ? TIER_LABEL[tier] : ''} subscription</h1>
           <p className="sub-lede" style={{ margin: '0 auto 8px', maxWidth: '46ch' }}>
             Razorpay authorized the payment method. We're confirming the result with Razorpay before turning on your new plan — this usually takes a few seconds.
