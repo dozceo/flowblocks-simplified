@@ -1,0 +1,21 @@
+.fb-logo { display: inline-flex; align-items: center; gap: 8px; color: var(--label); text-decoration: none; }
+.fb-wordmark { font-family: var(--font-display); font-weight: 700; font-size: 18px; letter-spacing: -0.01em; }
+
+.panel {
+  background: var(--surface); border-radius: var(--r-xl); box-shadow: var(--pop-shadow);
+  padding: clamp(24px, 5vw, 40px);
+}
+
+.shell-toolbar {
+  min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 0 clamp(20px, 5vw, 56px); background: var(--material-strong); border-bottom: 0.5px solid var(--sep);
+  backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+  position: sticky; top: 0; z-index: 10;
+}
+.shell-toolbar-side { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.shell-toolbar-side--end { flex-wrap: wrap; justify-content: flex-end; }
+.shell-toolbar-user { color: var(--label-2); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+
+@media (max-width: 680px) {
+  .shell-toolbar-user { display: none; }
+}

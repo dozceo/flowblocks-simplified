@@ -4,9 +4,19 @@ import { httpsCallable } from 'firebase/functions';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { entitlementsFor } from '../features/entitlements.js';
 import { functions } from '../firebase/config.js';
+import Button from '../components/ui/Button.jsx';
+import Panel from '../components/ui/Panel.jsx';
+import Toolbar from '../components/ui/Toolbar.jsx';
+import Logo from '../components/ui/Logo.jsx';
 
 const RAZORPAY_KEY_ID = import.meta.env.VITE_RAZORPAY_KEY_ID || '';
 const CHECKOUT_SCRIPT_SRC = 'https://checkout.razorpay.com/v1/checkout.js';
+
+const SIGN_IN_METHOD_LABEL = { 'google.com': 'Signed in with Google', password: 'Signed in with email' };
+function signInMethodLabel(user) {
+  const providerId = user?.providerData?.[0]?.providerId;
+  return SIGN_IN_METHOD_LABEL[providerId] || 'Signed in';
+}
 
 function loadRazorpayScript() {
   if (window.Razorpay) return Promise.resolve();
@@ -27,6 +37,15 @@ export default function ShellPage({ page }) {
   const entitlements = entitlementsFor(plan);
   const [checkoutBusy, setCheckoutBusy] = useState(null);
   const [checkoutError, setCheckoutError] = useState('');
+  const [supportIdCopied, setSupportIdCopied] = useState(false);
+
+  async function copySupportId() {
+    try {
+      await navigator.clipboard.writeText(profile?.personalWorkspaceId || '');
+      setSupportIdCopied(true);
+      setTimeout(() => setSupportIdCopied(false), 2000);
+    } catch (_) { /* clipboard unavailable */ }
+  }
 
   async function upgrade(targetPlan) {
     if (!functions) { setCheckoutError('Billing is unavailable right now.'); return; }
@@ -46,7 +65,7 @@ export default function ShellPage({ page }) {
         description: `Upgrade to ${targetPlan.toUpperCase()} plan`,
         prefill: { email: user?.email || '', name: user?.displayName || '' },
         notes: { plan: targetPlan },
-        theme: { color: '#0071e3' },
+        theme: { color: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#0071e3' },
         handler: async (response) => {
           try {
             const verify = httpsCallable(functions, 'verifyPayment');
@@ -81,57 +100,70 @@ export default function ShellPage({ page }) {
     }
   }
 
+  const canUpgradeToPro = plan !== 'pro' && plan !== 'max';
+  const canUpgradeToMax = plan !== 'max';
+  const hasUpgradeAction = canUpgradeToPro || canUpgradeToMax;
+
   return (
     <main className="shell-page">
-      <nav>
-        <Link className="brand" to="/">FlowBlocks</Link>
-        <Link to="/app">Workspace</Link>
-      </nav>
-      <section>
-        {page === 'settings' && (
-          <>
-            <h1>Account settings</h1>
-            <p>Your account is connected. Editor preferences remain available inside the workspace.</p>
-            <div style={{ margin: '20px 0', padding: '16px', background: '#f5f5f7', borderRadius: '10px' }}>
-              <p style={{ margin: '0 0 8px', fontWeight: 600 }}>Email: {user?.email}</p>
-              <p style={{ margin: '0 0 8px' }}>Workspace: <code>{profile?.personalWorkspaceId}</code></p>
-              <p style={{ margin: 0 }}>Active Plan: <strong>{plan.toUpperCase()}</strong></p>
-            </div>
-            <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-              <button onClick={logout}>Log out</button>
-              <Link className="primary-link" to="/app">Open workspace</Link>
-            </div>
-          </>
-        )}
-
-        {page === 'billing' && (
-          <>
-            <h1>Plan and usage</h1>
-            <p>Manage your FlowBlocks subscription and view feature entitlements.</p>
-            <div style={{ margin: '20px 0', padding: '16px', background: '#f5f5f7', borderRadius: '10px' }}>
-              <p style={{ margin: '0 0 8px' }}>Current Plan: <strong>{plan.toUpperCase()}</strong></p>
-              <p style={{ margin: '0 0 8px' }}>AI Entitlement: <strong>{entitlements.ai ? `Enabled (${entitlements.aiUsageTier})` : 'Disabled (Free Tier)'}</strong></p>
-              <p style={{ margin: 0 }}>3D WebGL Engine: <strong>Enabled</strong></p>
-            </div>
-            {checkoutError && <p className="notice error" role="alert">{checkoutError}</p>}
-            {plan !== 'max' && (
-              <div style={{ display: 'flex', gap: '12px', margin: '0 0 20px' }}>
-                {plan !== 'pro' && (
-                  <button onClick={() => upgrade('pro')} disabled={checkoutBusy !== null}>
-                    {checkoutBusy === 'pro' ? 'Opening checkout…' : 'Upgrade to Pro — ₹999'}
-                  </button>
-                )}
-                <button onClick={() => upgrade('max')} disabled={checkoutBusy !== null}>
-                  {checkoutBusy === 'max' ? 'Opening checkout…' : 'Upgrade to Max — ₹2,499'}
-                </button>
+      <Toolbar
+        left={<Link to="/"><Logo /></Link>}
+        right={<Button as={Link} to="/app" variant="plain">Workspace</Button>}
+      />
+      <div className="shell-content">
+        <Panel>
+          {page === 'settings' && (
+            <>
+              <h1>Account settings</h1>
+              <p>{signInMethodLabel(user)}. Editor preferences remain available inside the workspace.</p>
+              <dl className="info-list">
+                <div><dt>Email</dt><dd>{user?.email}</dd></div>
+                <div><dt>Active plan</dt><dd><strong>{plan.toUpperCase()}</strong></dd></div>
+              </dl>
+              <div className="shell-actions">
+                <Button as={Link} to="/app" variant="primary">Open workspace</Button>
+                <Button type="button" variant="plain" onClick={logout}>Log out</Button>
               </div>
-            )}
-            <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-              <Link className="primary-link" to="/app">Return to workspace</Link>
-            </div>
-          </>
-        )}
-      </section>
+              <p className="support-id-row">
+                Contacting support? <button type="button" className="support-id-link" onClick={copySupportId}>{supportIdCopied ? 'Copied' : 'Copy support ID'}</button>
+              </p>
+            </>
+          )}
+
+          {page === 'billing' && (
+            <>
+              <h1>Plan and usage</h1>
+              <p>Manage your FlowBlocks subscription and view feature entitlements.</p>
+              <dl className="info-list">
+                <div><dt>Current plan</dt><dd><strong>{plan.toUpperCase()}</strong></dd></div>
+                <div><dt>Projects</dt><dd>{entitlements.projectLimit == null ? 'Unlimited' : `${entitlements.projectLimit} max`}</dd></div>
+                <div><dt>Blocks per project</dt><dd>{entitlements.nodeLimit == null ? 'Unlimited' : `${entitlements.nodeLimit} max`}</dd></div>
+                <div><dt>Modules per project</dt><dd>{entitlements.moduleLimit == null ? 'Unlimited' : `${entitlements.moduleLimit} max`}</dd></div>
+                <div><dt>AI features</dt><dd>{entitlements.ai ? 'Included — Ask, Plan and Build modes, no per-request limit' : 'Not included — upgrade to Pro or Max to use AI'}</dd></div>
+                <div><dt>3D depth view</dt><dd>Included on every plan</dd></div>
+              </dl>
+              {checkoutError && <p className="notice error" role="alert">{checkoutError}</p>}
+              {hasUpgradeAction && (
+                <div className="upgrade-row">
+                  {canUpgradeToPro && (
+                    <Button type="button" variant="plain" onClick={() => upgrade('pro')} disabled={checkoutBusy !== null}>
+                      {checkoutBusy === 'pro' ? 'Opening checkout…' : 'Upgrade to Pro — ₹999'}
+                    </Button>
+                  )}
+                  {canUpgradeToMax && (
+                    <Button type="button" variant="primary" onClick={() => upgrade('max')} disabled={checkoutBusy !== null}>
+                      {checkoutBusy === 'max' ? 'Opening checkout…' : 'Upgrade to Max — ₹2,499'}
+                    </Button>
+                  )}
+                </div>
+              )}
+              <div className="shell-actions">
+                <Button as={Link} to="/app" variant={hasUpgradeAction ? 'plain' : 'primary'}>Return to workspace</Button>
+              </div>
+            </>
+          )}
+        </Panel>
+      </div>
     </main>
   );
 }

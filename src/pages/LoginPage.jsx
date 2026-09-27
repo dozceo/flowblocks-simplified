@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
+import Button from '../components/ui/Button.jsx';
+import Panel from '../components/ui/Panel.jsx';
+import Logo from '../components/ui/Logo.jsx';
 
 export default function LoginPage() {
   const { user, configured, register, login, googleLogin, resetPassword } = useAuth();
@@ -21,21 +24,23 @@ export default function LoginPage() {
     if (mode === 'reset') return perform(() => resetPassword(email));
     return perform(() => mode === 'register' ? register(email, password) : login(email, password));
   }
-  return <main className="auth-page"><div className="auth-card">
-    <a href="/" className="brand">FlowBlocks</a>
+  const submitLabel = busy ? 'Please wait…' : mode === 'register' ? 'Create account' : mode === 'reset' ? 'Send reset email' : 'Sign in';
+  return <main className="auth-page"><Panel as="div" className="auth-card">
+    <Link to="/"><Logo /></Link>
+    <p className="auth-tagline">A visual systems IDE for building big things with AI. Runs in your browser.</p>
     <h1>{mode === 'register' ? 'Create account' : mode === 'reset' ? 'Reset password' : 'Welcome back'}</h1>
-    {!configured && <p role="alert">Firebase is not configured. Add the variables in .env.example to .env.</p>}
+    {!configured && <p role="alert" className="auth-message">Firebase is not configured. Add the variables in .env.example to .env.</p>}
     <form onSubmit={submit}>
-      <label>Email<input required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-      {mode !== 'reset' && <label>Password<input required minLength={mode === 'register' ? 6 : undefined} type="password" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} /></label>}
-      <button type="submit" disabled={busy || !configured}>{busy ? 'Please wait…' : mode === 'register' ? 'Create account' : mode === 'reset' ? 'Send reset email' : 'Sign in'}</button>
+      <label>Email<input className="field" required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+      {mode !== 'reset' && <label>Password<input className="field" required minLength={mode === 'register' ? 6 : undefined} type="password" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} /></label>}
+      <Button type="submit" variant="primary" className="block" disabled={busy || !configured}>{submitLabel}</Button>
     </form>
-    {mode !== 'reset' && <button className="secondary" disabled={busy || !configured} onClick={() => perform(googleLogin)}>Continue with Google</button>}
-    {message && <p role="status" className="auth-message">{message}</p>}
+    {mode !== 'reset' && <Button type="button" className="block" style={{ marginTop: 12 }} disabled={busy || !configured} onClick={() => perform(googleLogin)}>Continue with Google</Button>}
+    {message && <p role="status" className="auth-message" style={{ marginTop: 16 }}>{message}</p>}
     <div className="auth-options">
-      {mode !== 'login' && <button onClick={() => { setMode('login'); setMessage(''); }}>Sign in</button>}
-      {mode !== 'register' && <button onClick={() => { setMode('register'); setMessage(''); }}>Create account</button>}
-      {mode !== 'reset' && <button onClick={() => { setMode('reset'); setMessage(''); }}>Forgot password?</button>}
+      {mode !== 'login' && <Button type="button" variant="plain" onClick={() => { setMode('login'); setMessage(''); }}>Sign in</Button>}
+      {mode !== 'register' && <Button type="button" variant="plain" onClick={() => { setMode('register'); setMessage(''); }}>Create account</Button>}
+      {mode !== 'reset' && <Button type="button" variant="plain" onClick={() => { setMode('reset'); setMessage(''); }}>Forgot password?</Button>}
     </div>
-  </div></main>;
+  </Panel></main>;
 }

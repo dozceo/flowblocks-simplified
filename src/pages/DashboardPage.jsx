@@ -1,17 +1,99 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { canCreateProject } from '../features/entitlements.js';
 import { createProject, deleteProject, duplicateProject, listProjects, renameProject, syncPendingProjects } from '../services/projectService.js';
+import Button from '../components/ui/Button.jsx';
 
-function updatedLabel(value) {
-  if (!value) return 'Recently';
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(value);
+const timeAgo = (ts) => {
+  const s = Math.round((Date.now() - ts) / 1000);
+  if (s < 45) return 'Just now'; if (s < 3600) return `${Math.round(s / 60)} min ago`; if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: new Date(ts).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+};
+
+function parseGraph(project) {
+  try { return JSON.parse(project.serializedState)?.graph || null; } catch (_) { return null; }
+}
+
+function ProjectThumb({ graph }) {
+  const nodes = (graph?.nodes || []).filter((n) => !n.parent && Number.isFinite(n.x) && Number.isFinite(n.y));
+  if (!nodes.length) {
+    return <svg viewBox="0 0 200 110"><rect x="80" y="45" width="40" height="20" rx="5" fill="none" stroke="var(--label-4)" strokeDasharray="3 3" /></svg>;
+  }
+  const x1 = Math.min(...nodes.map((n) => n.x)) - 90, x2 = Math.max(...nodes.map((n) => n.x)) + 90;
+  const y1 = Math.min(...nodes.map((n) => n.y)) - 40, y2 = Math.max(...nodes.map((n) => n.y)) + 40;
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const edgeWidth = Math.max(2, (x2 - x1) / 180);
+  const nodeStroke = Math.max(1.5, (x2 - x1) / 300);
+  return (
+    <svg viewBox={`${x1} ${y1} ${x2 - x1} ${y2 - y1}`} preserveAspectRatio="xMidYMid meet">
+      {(graph.edges || []).map((edge, i) => {
+        const a = byId.get(edge.source), b = byId.get(edge.target);
+        if (!a || !b) return null;
+        return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--label-4)" strokeWidth={edgeWidth} />;
+      })}
+      {nodes.map((n) => <rect key={n.id} x={n.x - 70} y={n.y - 22} width={140} height={44} rx={12} fill="var(--surface)" stroke="var(--sep-strong)" strokeWidth={nodeStroke} />)}
+    </svg>
+  );
+}
+
+function ProjectCard({ project, busy, editing, draftName, onDraftName, onOpen, onRenameStart, onRenameSubmit, onRenameCancel, onDuplicate, onDelete, menuOpen, onToggleMenu }) {
+  const graph = useMemo(() => parseGraph(project), [project.serializedState]);
+  const blockCount = graph?.nodes?.length ?? 0;
+
+  function cardClick(event) {
+    if (editing || menuOpen) return;
+    onOpen(project);
+  }
+  function cardKey(event) {
+    if (event.key === 'Enter' && !editing) onOpen(project);
+  }
+
+  return (
+    <div className="proj-card" role="button" tabIndex={0} onClick={cardClick} onKeyDown={cardKey}>
+      <div className="proj-thumb"><ProjectThumb graph={graph} /></div>
+      <div className="proj-meta">
+        {editing ? (
+          <form className="rename-form" onClick={(e) => e.stopPropagation()} onSubmit={(event) => { event.preventDefault(); onRenameSubmit(project, draftName); }}>
+            <label>Project name<input className="field" autoFocus maxLength={160} value={draftName} onChange={(event) => onDraftName(event.target.value)} /></label>
+            <div className="rename-actions">
+              <Button type="submit" size="sm" disabled={busy || !draftName.trim()}>Save</Button>
+              <Button type="button" size="sm" variant="plain" onClick={() => onRenameCancel()}>Cancel</Button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <b>{project.name}</b>
+            <span>{blockCount} block{blockCount === 1 ? '' : 's'}, edited {timeAgo(project.updatedAtMs).toLowerCase()}{project.pending && ' · sync pending'}</span>
+          </>
+        )}
+      </div>
+      <button
+        type="button"
+        className={`icon-btn more${menuOpen ? ' open' : ''}`}
+        aria-label={`Options for ${project.name}`}
+        aria-expanded={menuOpen}
+        onClick={(e) => { e.stopPropagation(); onToggleMenu(project.id); }}
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.5" fill="currentColor" /><circle cx="8" cy="8" r="1.5" fill="currentColor" /><circle cx="13" cy="8" r="1.5" fill="currentColor" /></svg>
+      </button>
+      {menuOpen && (
+        <div className="card-menu" onClick={(e) => e.stopPropagation()}>
+          <button type="button" onClick={() => onOpen(project)}>Open</button>
+          <button type="button" onClick={() => onRenameStart(project)}>Rename</button>
+          <button type="button" onClick={() => onDuplicate(project)} disabled={busy}>Duplicate</button>
+          <hr />
+          <button type="button" className="danger" onClick={() => { onToggleMenu(project.id); onDelete(project.id); }} disabled={busy}>Delete…</button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function DashboardPage() {
   const { user, profile, logout } = useAuth();
   const navigate = useNavigate();
+  const fileInputRef = useRef(null);
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -20,6 +102,7 @@ export default function DashboardPage() {
   const [editingId, setEditingId] = useState(null);
   const [draftName, setDraftName] = useState('');
   const [deletingId, setDeletingId] = useState(null);
+  const [menuOpenId, setMenuOpenId] = useState(null);
   const workspaceId = profile.personalWorkspaceId;
 
   const refresh = useCallback(async () => {
@@ -37,6 +120,12 @@ export default function DashboardPage() {
     window.addEventListener('online', online);
     return () => window.removeEventListener('online', online);
   }, [user.uid, refresh]);
+  useEffect(() => {
+    if (!menuOpenId) return;
+    const close = () => setMenuOpenId(null);
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [menuOpenId]);
 
   async function perform(action) {
     setBusy(true); setError(''); setNotice('');
@@ -50,38 +139,99 @@ export default function DashboardPage() {
     const project = await perform(() => createProject(user.uid, workspaceId));
     if (project) navigate(`/app/${encodeURIComponent(project.id)}`);
   }
-  async function rename(project, name) {
+
+  async function handleFileChosen(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    let sourceRecord;
+    try {
+      const data = JSON.parse(await file.text());
+      const graph = data.graph;
+      if (!graph || !Array.isArray(graph.nodes)) throw new Error('That file is not a FlowBlocks GraphIR export (.flowblocks.json).');
+      sourceRecord = { name: graph.project?.name || 'Imported system', graph, versions: data.versions || [], headVersionId: data.headVersionId || null, viewports: data.viewports || {} };
+    } catch (err) {
+      setError(err.message?.startsWith('That file') ? err.message : 'Could not read that file. Choose a FlowBlocks GraphIR JSON export.');
+      return;
+    }
+    const project = await perform(() => createProject(user.uid, workspaceId, sourceRecord.name, sourceRecord));
+    if (project) navigate(`/app/${encodeURIComponent(project.id)}`);
+  }
+
+  function openProject(project) { navigate(`/app/${encodeURIComponent(project.id)}`); }
+  function startRename(project) { setMenuOpenId(null); setEditingId(project.id); setDraftName(project.name); }
+  async function submitRename(project, name) {
     name = name.trim();
-    if (!name || name === project.name) return;
+    if (!name || name === project.name) { setEditingId(null); return; }
     const result = await perform(() => renameProject(project, name));
-    if (result?.status === 'conflict') setError(result.error.message);
-    if (result?.status === 'error') setError(result.error.message);
+    if (result?.status === 'conflict' || result?.status === 'error') setError(result.error.message);
     if (result?.status === 'local') setNotice('Rename saved locally. Cloud sync is pending.');
     setEditingId(null);
   }
   async function duplicate(project) {
+    setMenuOpenId(null);
     const copy = await perform(() => duplicateProject(project, user.uid, workspaceId));
     if (copy?.pending) setNotice('Copy saved locally. Cloud sync is pending.');
   }
   async function remove(project) {
     const result = await perform(() => deleteProject(project));
-    if (result?.status === 'conflict') setError(result.error.message);
-    if (result?.status === 'error') setError(result.error.message);
+    if (result?.status === 'conflict' || result?.status === 'error') setError(result.error.message);
     if (result?.status === 'local') setNotice('Delete queued locally. It will sync when the network returns.');
     setDeletingId(null);
   }
 
-  return <main className="dashboard">
-    <header className="dashboard-header"><Link className="brand" to="/">FlowBlocks</Link><div><span>{user.displayName || user.email}</span><Link to="/billing">Billing</Link><Link to="/settings">Settings</Link><button onClick={() => logout()} disabled={busy}>Log out</button></div></header>
-    <div className="dashboard-content"><div className="dashboard-title"><div><h1>Projects</h1><p>Your personal workspace · {profile.plan?.toUpperCase() || 'FREE'}</p></div><button className="primary" onClick={addProject} disabled={busy}>New project</button></div>
-      {error && <p className="notice error" role="alert">{error}</p>}{notice && <p className="notice" role="status">{notice}</p>}
-      {loading ? <p role="status">Loading projects…</p> : projects.length === 0 ? <div className="empty-dashboard"><h2>Start your first project</h2><p>Create a map, paste Mermaid, or build from a blank canvas.</p><button onClick={addProject} disabled={busy}>Create project</button></div> : <div className="project-list">
-        {projects.map((project) => <article className="project-row" key={project.id}>
-          <div>{editingId === project.id ? <form className="rename-form" onSubmit={(event) => { event.preventDefault(); rename(project, draftName); }}><label>Project name<input autoFocus maxLength={160} value={draftName} onChange={(event) => setDraftName(event.target.value)} /></label><button type="submit" disabled={busy || !draftName.trim()}>Save</button><button type="button" onClick={() => setEditingId(null)}>Cancel</button></form> : <Link className="project-name" to={`/app/${encodeURIComponent(project.id)}`}>{project.name}</Link>}<p>Updated {updatedLabel(project.updatedAtMs)}{project.pending && ' · Local changes pending sync'}</p></div>
-          <div className="project-actions"><button onClick={() => { setEditingId(project.id); setDraftName(project.name); }} disabled={busy}>Rename</button><button onClick={() => duplicate(project)} disabled={busy}>Duplicate</button><button onClick={() => setDeletingId(project.id)} disabled={busy}>Delete</button></div>
-        </article>)}
-      </div>}
+  return <main className="home">
+    <div className="home-inner">
+      <div className="home-topline">
+        <span className="user-chip">
+          <span className="user-avatar" aria-hidden="true">{(user.email || '?').charAt(0).toUpperCase()}</span>
+          <span className="user-email">{user.email}</span>
+        </span>
+        <Button as={Link} to="/billing" variant="plain">Billing</Button>
+        <Button as={Link} to="/settings" variant="plain">Settings</Button>
+        <Button type="button" variant="plain" onClick={() => logout()} disabled={busy}>Log out</Button>
+      </div>
+      <div className="home-hero">
+        <div><h1>FlowBlocks</h1><p>Paste a Mermaid flowchart and shape the system directly. Every block, note and version syncs to your account.</p></div>
+        <div className="home-hero-actions">
+          <Button type="button" onClick={() => fileInputRef.current?.click()} disabled={busy}>Open file…</Button>
+          <Button type="button" variant="primary" onClick={addProject} disabled={busy}>New project</Button>
+          <input ref={fileInputRef} type="file" accept="application/json,.json" hidden onChange={handleFileChosen} />
+        </div>
+      </div>
+      {error && <p className="notice error" role="alert">{error}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
+      <h2>Recent projects</h2>
+      {loading ? <p role="status">Loading projects…</p> : <>
+        <div className="proj-grid">
+          <button type="button" className="new-card" onClick={addProject} disabled={busy}>
+            <div>
+              <svg width="22" height="22" viewBox="0 0 22 22"><path d="M11 3v16M3 11h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+              New project
+            </div>
+          </button>
+          {projects.map((project) => (
+            <ProjectCard
+              key={project.id}
+              project={project}
+              busy={busy}
+              editing={editingId === project.id}
+              draftName={draftName}
+              onDraftName={setDraftName}
+              onOpen={openProject}
+              onRenameStart={startRename}
+              onRenameSubmit={submitRename}
+              onRenameCancel={() => setEditingId(null)}
+              onDuplicate={duplicate}
+              onDelete={setDeletingId}
+              menuOpen={menuOpenId === project.id}
+              onToggleMenu={(id) => setMenuOpenId((current) => (current === id ? null : id))}
+            />
+          ))}
+        </div>
+        {projects.length === 0 && <p className="empty-hint">No projects yet. Create one to get started.</p>}
+      </>}
     </div>
-    {deletingId && <div className="modal-backdrop" role="presentation"><div className="confirm-card" role="dialog" aria-modal="true" aria-labelledby="delete-title"><h2 id="delete-title">Delete project?</h2><p>This removes the project and its versions from your workspace.</p><div><button onClick={() => setDeletingId(null)}>Cancel</button><button className="danger" onClick={() => remove(projects.find((p) => p.id === deletingId))} disabled={busy}>Delete project</button></div></div></div>}
+    {deletingId && <div className="modal-backdrop" role="presentation"><div className="panel confirm-card" role="dialog" aria-modal="true" aria-labelledby="delete-title"><h2 id="delete-title">Delete project?</h2><p>This removes the project and its versions from your workspace.</p><div><Button type="button" onClick={() => setDeletingId(null)}>Cancel</Button><Button type="button" variant="danger" solid onClick={() => remove(projects.find((p) => p.id === deletingId))} disabled={busy}>Delete project</Button></div></div></div>}
   </main>;
 }
