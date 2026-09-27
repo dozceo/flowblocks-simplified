@@ -52,3 +52,20 @@ test('owner bootstrap and project revision rules', async () => {
   await assertFails(updateDoc(doc(bob, 'users', 'alice'), { plan: 'max', updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(alice, 'users', 'alice'), { plan: 'max', updatedAt: serverTimestamp() }));
 });
+
+test('adminAuth and adminSessions are closed to every client, including the admin', async () => {
+  const admin = env.authenticatedContext('admin-uid', { email: 'dozschizo@gmail.com', email_verified: true }).firestore();
+  const stranger = env.authenticatedContext('stranger-uid', { email: 'someone@example.test', email_verified: true }).firestore();
+
+  // adminAuth (the TOTP secret) is never readable or writable from any client — only the
+  // Admin SDK inside functions/admin.js touches it.
+  await assertFails(getDoc(doc(admin, 'adminAuth', 'admin-uid')));
+  await assertFails(setDoc(doc(admin, 'adminAuth', 'admin-uid'), { secret: 'x' }));
+  await assertFails(getDoc(doc(stranger, 'adminAuth', 'stranger-uid')));
+
+  // adminSessions can be read by its own owner (so the client can check its expiry) but
+  // never written by any client — only adminTotpVerify/adminLock write it.
+  await assertSucceeds(getDoc(doc(admin, 'adminSessions', 'admin-uid')));
+  await assertFails(setDoc(doc(admin, 'adminSessions', 'admin-uid'), { verifiedAt: Date.now(), expiresAt: Date.now() + 1000 }));
+  await assertFails(getDoc(doc(stranger, 'adminSessions', 'admin-uid')));
+});

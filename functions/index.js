@@ -14,3 +14,4 @@ export { getUsage, recordUsage } from './metering.js';
 export { createBillingOrder, verifyPayment } from './billing.js';
 export { razorpayWebhook } from './webhooks.js';
 export { validateCoupon } from './coupons.js';
+export { adminTotpStatus, adminTotpEnroll, adminTotpVerify, adminTotpReset, adminLock } from './admin.js';

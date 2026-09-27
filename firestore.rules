@@ -86,5 +86,17 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid && isMember(resource.data.workspaceId);
     }
+
+    // Admin TOTP secret and session state. Written only by Cloud Functions via the Admin SDK,
+    // which bypasses these rules entirely — so both collections are closed to every client.
+    // `adminSessions` additionally lets the admin's own client read its expiry to decide
+    // whether to show the re-verify prompt, but never to write it.
+    match /adminAuth/{uid} {
+      allow read, write: if false;
+    }
+    match /adminSessions/{uid} {
+      allow get: if isSelf(uid);
+      allow list, write: if false;
+    }
   }
 }
