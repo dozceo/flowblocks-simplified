@@ -152,5 +152,27 @@ service cloud.firestore {
     match /adminConfig/{docId} {
       allow read, write: if false;
     }
+
+    // GitHub App installation records. Written only by Cloud Functions (functions/github/*.js)
+    // via the Admin SDK — githubInstallCallback on the install redirect. Doc id is GitHub's
+    // installationId (not the uid), so ownership is checked on resource.data.uid like `invoices`.
+    match /githubInstallations/{installationId} {
+      allow get: if signedIn() && resource.data.uid == request.auth.uid;
+      allow list: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    // Short-lived CSRF nonce for the GitHub App install redirect
+    // (functions/github/installations.js). Minted and consumed only by Cloud Functions.
+    match /githubOAuthState/{state} {
+      allow read, write: if false;
+    }
+
+    // Per-user monthly repository-analysis counter, mirrors aiUsage/{uid}. Written only by
+    // githubAnalyzeRepository's atomic reserve/release transaction (functions/github/metering.js).
+    match /githubAnalysisUsage/{uid} {
+      allow get: if isSelf(uid);
+      allow list, write: if false;
+    }
   }
 }

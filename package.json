@@ -8,9 +8,11 @@
     "build": "vite build",
     "preview": "vite preview",
     "emulators": "firebase emulators:start --project demo-flowblocks",
-    "test": "npm run test:rules",
+    "test": "npm run test:rules && npm run test:functions && npm run test:client",
     "test:rules": "node --test tests/firestore.rules.test.mjs",
-    "test:rules:isolated": "firebase emulators:exec --only firestore --project demo-flowblocks \"node --test tests/firestore.rules.test.mjs\""
+    "test:rules:isolated": "firebase emulators:exec --only firestore --project demo-flowblocks \"node --test tests/firestore.rules.test.mjs\"",
+    "test:functions": "node --test functions/github/*.test.mjs",
+    "test:client": "node --test tests/projectState.regression.test.mjs"
   },
   "dependencies": {
     "firebase": "^12.0.0",

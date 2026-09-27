@@ -74,6 +74,53 @@ button:disabled { opacity: .55; cursor: default; }
 .confirm-card p { color: var(--label-2); }
 .confirm-card > div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 
+/* ---------- GitHub import (Clone repo / Paste Mermaid) ---------- */
+.gh-modal { width: min(100%, 720px); max-height: 85vh; overflow-y: auto; }
+.gh-step h2 { margin: 0 0 12px; font-size: 18px; }
+.gh-step-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.gh-step-head h2 { margin: 0; font-size: 16px; }
+.gh-step-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.gh-search { width: 100%; margin-bottom: 10px; }
+
+.gh-install-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.gh-install-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: var(--r-sm); background: var(--fill-2); }
+.gh-install-actions { display: flex; gap: 6px; }
+
+.gh-repo-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; border-radius: var(--r-sm); box-shadow: inset 0 0 0 0.5px var(--sep); }
+.gh-repo-row { display: block; width: 100%; text-align: left; padding: 10px 12px; background: none; border: 0; border-bottom: 0.5px solid var(--sep); }
+.gh-repo-row:last-child { border-bottom: 0; }
+.gh-repo-row:hover { background: var(--fill-2); }
+.gh-repo-name { display: flex; align-items: center; gap: 8px; }
+.gh-repo-meta { color: var(--label-3); font-size: 12px; margin-top: 2px; }
+.gh-badge { font-size: 10.5px; padding: 2px 6px; border-radius: 999px; background: var(--fill-3); color: var(--label-2); }
+
+.gh-branch-label { display: grid; gap: 6px; font-size: 12px; color: var(--label-2); margin-bottom: 16px; }
+
+.gh-preview-panes { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-height: 50vh; }
+.gh-preview-pane { overflow-y: auto; min-width: 0; }
+.gh-preview-pane h3 { margin: 0 0 8px; font-size: 13px; color: var(--label-2); }
+.gh-preview-counts { margin: 0 0 10px; font-size: 12.5px; color: var(--label-3); }
+.gh-category { margin-bottom: 14px; }
+.group-h-plain { font-size: 11px; font-weight: 600; color: var(--label-3); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.03em; }
+.gh-candidate-row { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; font-size: 13px; }
+.gh-candidate-row input { margin-top: 3px; }
+.gh-candidate-label { font-weight: 500; }
+.gh-confidence { font-size: 11px; color: var(--label-3); font-weight: 400; }
+.gh-candidate-evidence { font-size: 11.5px; color: var(--label-3); }
+.gh-final-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.gh-final-row { display: flex; gap: 6px; }
+.gh-final-type { max-width: 130px; flex: none; }
+
+.gh-prompt-block { position: relative; margin: 14px 0; }
+.gh-prompt-block pre { max-height: 220px; overflow-y: auto; margin: 0; padding: 14px; border-radius: var(--r-sm); background: var(--fill-2); font-family: var(--mono); font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.gh-prompt-block .btn { position: absolute; top: 8px; right: 8px; }
+.gh-paste-label { display: grid; gap: 6px; font-size: 12px; color: var(--label-2); margin-bottom: 4px; }
+.gh-paste-textarea { width: 100%; height: auto; resize: vertical; font-family: var(--mono); font-size: 12.5px; padding: 10px; }
+
+@media (max-width: 680px) {
+  .gh-preview-panes { grid-template-columns: 1fr; max-height: none; }
+}
+
 /* ---------- account / billing ---------- */
 .shell-page { min-height: 100vh; background: var(--window); }
 .shell-content { max-width: 640px; margin: 0 auto; padding: clamp(24px, 5vw, 56px) 20px; }

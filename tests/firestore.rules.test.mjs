@@ -142,3 +142,45 @@ test('adminConfig (Gemini key rotation metadata) is closed to every client, incl
   await assertFails(getDoc(doc(admin, 'adminConfig', 'geminiKey')));
   await assertFails(setDoc(doc(admin, 'adminConfig', 'geminiKey'), { configured: false }, { merge: true }));
 });
+
+test('githubInstallations: owner can read its own installation, a stranger cannot, and no client can ever write one', async () => {
+  const alice = env.authenticatedContext('alice4').firestore();
+  const bob = env.authenticatedContext('bob4').firestore();
+  await env.withSecurityRulesDisabled(async (adminEnv) => {
+    await adminEnv.firestore().collection('githubInstallations').doc('12345').set({
+      uid: 'alice4', ownerType: 'User', ownerLogin: 'alice4', status: 'active', createdAt: Date.now(), updatedAt: Date.now()
+    });
+  });
+
+  await assertSucceeds(getDoc(doc(alice, 'githubInstallations', '12345')));
+  await assertSucceeds(getDocs(query(collection(alice, 'githubInstallations'), where('uid', '==', 'alice4'))));
+  await assertFails(getDoc(doc(bob, 'githubInstallations', '12345')));
+  await assertFails(getDocs(query(collection(bob, 'githubInstallations'), where('uid', '==', 'alice4'))));
+
+  // Even the owning user cannot write their own installation record — only Cloud Functions
+  // (via the Admin SDK) ever create or update these, on the install redirect.
+  await assertFails(setDoc(doc(alice, 'githubInstallations', '12345'), { uid: 'alice4', status: 'active' }, { merge: true }));
+  await assertFails(setDoc(doc(alice, 'githubInstallations', 'stolen'), {
+    uid: 'alice4', ownerType: 'User', ownerLogin: 'alice4', status: 'active', createdAt: Date.now(), updatedAt: Date.now()
+  }));
+});
+
+test('githubOAuthState is fully closed to every client', async () => {
+  const alice = env.authenticatedContext('alice5').firestore();
+  await env.withSecurityRulesDisabled(async (adminEnv) => {
+    await adminEnv.firestore().collection('githubOAuthState').doc('nonce-1').set({ uid: 'alice5', createdAt: Date.now(), expiresAt: Date.now() + 60000 });
+  });
+  await assertFails(getDoc(doc(alice, 'githubOAuthState', 'nonce-1')));
+  await assertFails(setDoc(doc(alice, 'githubOAuthState', 'nonce-2'), { uid: 'alice5', createdAt: Date.now(), expiresAt: Date.now() + 60000 }));
+});
+
+test('githubAnalysisUsage mirrors aiUsage: client can only read its own counter, never write it', async () => {
+  const alice = env.authenticatedContext('alice6').firestore();
+  const bob = env.authenticatedContext('bob6').firestore();
+  await env.withSecurityRulesDisabled(async (adminEnv) => {
+    await adminEnv.firestore().collection('githubAnalysisUsage').doc('alice6').set({ periodStart: 0, periodEnd: 1, count: 2 });
+  });
+  await assertSucceeds(getDoc(doc(alice, 'githubAnalysisUsage', 'alice6')));
+  await assertFails(getDoc(doc(bob, 'githubAnalysisUsage', 'alice6')));
+  await assertFails(updateDoc(doc(alice, 'githubAnalysisUsage', 'alice6'), { count: 9999 }));
+});

@@ -17,6 +17,14 @@ export default function EditorPage() {
   const [error, setError] = useState(null);
   const [aiUsage, setAiUsage] = useState(null);
   const [upgradePrompt, setUpgradePrompt] = useState(null);
+  const [importMermaid, setImportMermaid] = useState(null);
+
+  useEffect(() => {
+    const key = `flowblocks.importMermaid.${projectId}`;
+    const text = sessionStorage.getItem(key);
+    if (text) sessionStorage.removeItem(key); // one-time handoff, never re-trigger on reload
+    setImportMermaid(text || null);
+  }, [projectId]);
 
   useEffect(() => watchAiUsage(user.uid, setAiUsage), [user.uid]);
   const projectRef = useRef(null);
@@ -99,6 +107,7 @@ export default function EditorPage() {
     <LegacyFrame
       kind="editor"
       record={record}
+      importMermaid={importMermaid}
       entitlements={{ plan: profile.plan, ...entitlementsFor(profile.plan) }}
       aiUsage={aiUsage}
       saveStatus={status}

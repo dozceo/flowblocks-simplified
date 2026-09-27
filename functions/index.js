@@ -16,3 +16,6 @@ export { razorpayWebhook } from './webhooks.js';
 export { validateCoupon } from './coupons.js';
 export { adminTotpStatus, adminTotpEnroll, adminTotpVerify, adminTotpReset, adminLock, adminGetOverview, adminGetGeminiKeyStatus, adminSetGeminiKey } from './admin.js';
 export { adminListUsers, adminSetUserPlan } from './adminUsers.js';
+export { githubCreateInstallState, githubInstallCallback, githubDisconnect } from './github/installations.js';
+export { githubListRepositories, githubListBranches } from './github/repositories.js';
+export { githubAnalyzeRepository } from './github/import.js';

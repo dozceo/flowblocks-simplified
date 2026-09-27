@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase/config.js';
 
-export default function LegacyFrame({ kind = 'editor', record, entitlements, aiUsage, saveStatus = '', onSnapshot, onDirty, onHome, onUpgradePrompt }) {
+export default function LegacyFrame({ kind = 'editor', record, importMermaid, entitlements, aiUsage, saveStatus = '', onSnapshot, onDirty, onHome, onUpgradePrompt }) {
   const frame = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const [source] = useState(() => kind === 'landing' ? '/legacy/landingpage.html' : '/legacy/flowblocks.html?external=1');
@@ -16,7 +16,7 @@ export default function LegacyFrame({ kind = 'editor', record, entitlements, aiU
       const message = event.data;
       if (message.type === 'ready') {
         post({ type: 'config', entitlements, aiUsage });
-        post({ type: 'load', record });
+        post(importMermaid ? { type: 'load', record, importMermaid } : { type: 'load', record });
       }
       if (message.type === 'home') onHome?.();
       if (message.type === 'dirty') onDirty?.();
@@ -36,7 +36,7 @@ export default function LegacyFrame({ kind = 'editor', record, entitlements, aiU
     }
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [kind, record, entitlements, aiUsage, onSnapshot, onDirty, onHome, onUpgradePrompt]);
+  }, [kind, record, importMermaid, entitlements, aiUsage, onSnapshot, onDirty, onHome, onUpgradePrompt]);
 
   useEffect(() => {
     if (kind === 'editor' && loaded) {

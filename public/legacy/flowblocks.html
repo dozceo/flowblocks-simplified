@@ -4853,14 +4853,25 @@ const Entitlements = {
   }
 };
 const Bridge = {
-  _pending: new Map(), _seq: 0,
+  _pending: new Map(), _seq: 0, _importedMermaid: false,
   init() {
     if (!EXTERNAL_MODE) return;
     window.addEventListener('message', (event) => {
       if (event.origin !== location.origin || event.source !== window.parent || event.data?.source !== 'flowblocks-react') return;
       const msg = event.data;
       if (msg.type === 'config') Entitlements.apply(msg.entitlements, msg.aiUsage);
-      if (msg.type === 'load' && msg.record) Home.openExternal(msg.record);
+      if (msg.type === 'load' && msg.record) {
+        Home.openExternal(msg.record);
+        // One-time auto-import: the Dashboard's "Paste Mermaid" flow hands off pasted text via
+        // this field instead of requiring the user to paste it again into the in-editor sheet.
+        // Guarded so a later, unrelated `load` message never re-triggers the import.
+        if (!this._importedMermaid && typeof msg.importMermaid === 'string' && msg.importMermaid.trim()) {
+          this._importedMermaid = true;
+          const r = FB.parseMermaid(msg.importMermaid);
+          if (r.graph) IO.loadParsed(r, false);
+          else Toast.show(r.errors[0].msg, 'error');
+        }
+      }
       if (msg.type === 'save-status') document.title = msg.label ? `${msg.label} — ${document.title.replace(/^[^—]+—\s*/, '')}` : document.title;
       if (msg.type === 'ai-response') {
         const pending = this._pending.get(msg.requestId);
@@ -9428,6 +9439,11 @@ const Inspector = {
         h('button', { class: 'btn block', style: { marginTop: '6px' }, onclick: () => IO.exportModuleBundle(mod.id) }, iconEl('share', 'sm'), 'Export as portable module'));
     }
     out.push(...this.annotations(g, mod ? 'module' : 'node', n.id, ro));
+    if (Array.isArray(n.repoSources) && n.repoSources.length) {
+      const repoList = h('div', { class: 'inset' });
+      for (const s of n.repoSources) repoList.append(h('a', { class: 'conn-row', href: s.url, target: '_blank', rel: 'noopener noreferrer' }, h('span', null, s.path), h('span', { class: 'lbl' }, '↗')));
+      out.push(this.gh('Repository source'), repoList);
+    }
     out.push(...this.memorySection(mod ? 'module' : 'node', n.id, ro));
     out.push(...this.linkedMentionsSection(n.id));
     const ins = g.edges.filter((e) => e.target === n.id), outs = g.edges.filter((e) => e.source === n.id);
@@ -9786,6 +9802,15 @@ const Inspector = {
     const mods = g.modules.length;
     const out = [this.head('tree', g.project.name, UI.ctx ? `Inside ${(g.modules.find((m) => m.id === UI.ctx) || {}).name}` : 'System overview')];
     out.push(h('div', { class: 'inset stats' }, h('div', null, h('b', null, String(g.nodes.length - mods)), h('span', null, 'Blocks')), h('div', null, h('b', null, String(g.edges.length)), h('span', null, 'Connections')), h('div', null, h('b', null, String(mods)), h('span', null, 'Modules'))));
+    const ghMeta = g.metadata && g.metadata.github;
+    if (ghMeta) {
+      const ghLink = (ghMeta.owner && ghMeta.repo && ghMeta.branch) ? `https://github.com/${ghMeta.owner}/${ghMeta.repo}/tree/${ghMeta.branch}` : null;
+      out.push(this.gh('GitHub source'), h('div', { class: 'inset' },
+        h('div', { class: 'row' }, h('span', { class: 'lab' }, 'Repository'), h('span', { class: 'val' },
+          ghLink ? h('a', { href: ghLink, target: '_blank', rel: 'noopener noreferrer' }, `${ghMeta.owner}/${ghMeta.repo}`) : `${ghMeta.owner || ''}/${ghMeta.repo || ''}`)),
+        ghMeta.branch ? h('div', { class: 'row' }, h('span', { class: 'lab' }, 'Branch'), h('span', { class: 'val' }, ghMeta.branch)) : null,
+        ghMeta.lastAnalyzedAt ? h('div', { class: 'row' }, h('span', { class: 'lab' }, 'Last analyzed'), h('span', { class: 'val' }, new Date(ghMeta.lastAnalyzedAt).toLocaleDateString())) : null));
+    }
     out.push(this.gh('Layout'), h('div', { class: 'inset' },
       this.row('Direction', this.seg([['LR', 'Left→Right'], ['TB', 'Top↓Bottom']], ['LR', 'RL'].includes(g.board.direction) ? 'LR' : 'TB', (v) => Canvas.autoLayout(v), ro)),
       this.row('Strategy', this.select('layout-alg', 'smart', [

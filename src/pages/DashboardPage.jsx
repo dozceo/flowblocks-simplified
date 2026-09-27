@@ -1,10 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { canCreateProject, entitlementsFor } from '../features/entitlements.js';
 import { createProject, deleteProject, duplicateProject, listProjects, renameProject, syncPendingProjects } from '../services/projectService.js';
 import Button from '../components/ui/Button.jsx';
 import UpgradeSheet from '../components/UpgradeSheet.jsx';
+import GitHubConnectCard from '../features/github/GitHubConnectCard.jsx';
+import PasteMermaidCard from '../features/github/PasteMermaidCard.jsx';
+
+const GITHUB_CALLBACK_NOTICES = {
+  connected: { kind: 'notice', text: 'GitHub connected.' },
+  cancelled: { kind: 'notice', text: 'GitHub connection cancelled.' },
+  pending: { kind: 'notice', text: 'Waiting on GitHub organization approval.' },
+  error: { kind: 'error', text: 'Could not connect GitHub. Try again.' }
+};
 
 const timeAgo = (ts) => {
   const s = Math.round((Date.now() - ts) / 1000);
@@ -94,6 +103,7 @@ function ProjectCard({ project, busy, editing, draftName, onDraftName, onOpen, o
 export default function DashboardPage() {
   const { user, profile, logout } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const fileInputRef = useRef(null);
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -105,8 +115,20 @@ export default function DashboardPage() {
   const [deletingId, setDeletingId] = useState(null);
   const [menuOpenId, setMenuOpenId] = useState(null);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [githubCardOpen, setGithubCardOpen] = useState(false);
+  const [pasteMermaidOpen, setPasteMermaidOpen] = useState(false);
   const newProjectBtnRef = useRef(null);
+  const cloneRepoBtnRef = useRef(null);
+  const pasteMermaidBtnRef = useRef(null);
   const workspaceId = profile.personalWorkspaceId;
+
+  useEffect(() => {
+    const outcome = searchParams.get('github');
+    if (!outcome) return;
+    const entry = GITHUB_CALLBACK_NOTICES[outcome];
+    if (entry) { if (entry.kind === 'error') setError(entry.text); else setNotice(entry.text); }
+    setSearchParams((params) => { params.delete('github'); return params; }, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const refresh = useCallback(async () => {
     try { setProjects(await listProjects(user.uid, workspaceId)); setError(''); }
@@ -197,7 +219,9 @@ export default function DashboardPage() {
       <div className="home-hero">
         <div><h1>FlowBlocks</h1><p>Paste a Mermaid flowchart and shape the system directly. Every block, note and version syncs to your account.</p></div>
         <div className="home-hero-actions">
-          <Button type="button" onClick={() => fileInputRef.current?.click()} disabled={busy}>Open file…</Button>
+          <Button type="button" onClick={() => fileInputRef.current?.click()} disabled={busy}>Import JSON</Button>
+          <Button ref={cloneRepoBtnRef} type="button" onClick={() => setGithubCardOpen(true)} disabled={busy}>Clone repo</Button>
+          <Button ref={pasteMermaidBtnRef} type="button" onClick={() => setPasteMermaidOpen(true)} disabled={busy}>Paste Mermaid</Button>
           <Button ref={newProjectBtnRef} type="button" variant="primary" onClick={addProject} disabled={busy}>New project</Button>
           <input ref={fileInputRef} type="file" accept="application/json,.json" hidden onChange={handleFileChosen} />
         </div>
@@ -244,5 +268,7 @@ export default function DashboardPage() {
       returnFocusRef={newProjectBtnRef}
       onClose={() => setUpgradeOpen(false)}
     />
+    {githubCardOpen && <GitHubConnectCard onClose={() => setGithubCardOpen(false)} returnFocusRef={cloneRepoBtnRef} />}
+    {pasteMermaidOpen && <PasteMermaidCard onClose={() => setPasteMermaidOpen(false)} returnFocusRef={pasteMermaidBtnRef} />}
   </main>;
 }

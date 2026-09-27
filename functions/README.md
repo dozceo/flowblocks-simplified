@@ -19,6 +19,15 @@ Firebase Cloud Functions v2 configured in region `us-central1`.
    charged/cancelled/halted`, `payment.failed`, and `invoice.paid`. See `functions/webhooks.js`.
 7. **`validateCoupon`** (`onCall`): Promotional code verification and redemption service (stub, beta).
 8. **`adminTotp*` / `adminLock`**: Admin console TOTP second factor (`functions/admin.js`), unrelated to billing.
+9. **`githubCreateInstallState`** (`onCall`) / **`githubInstallCallback`** (`onRequest`) /
+   **`githubDisconnect`** (`onCall`): GitHub App connect/install/disconnect flow.
+10. **`githubListRepositories`** / **`githubListBranches`** (`onCall`): list repos/branches
+    accessible to a connected installation the caller owns.
+11. **`githubAnalyzeRepository`** (`onCall`, metered): fetches a structural repository snapshot,
+    runs a deterministic (non-AI) architecture heuristic, and returns a proposed FlowBlocks
+    GraphIR fragment for the import-preview screen. See `functions/github/README.md` for the full
+    GitHub App setup, endpoint, and data-model documentation, and the repo root
+    `GITHUB-INTEGRATION.md` for what this feature does and does not do.
 
 ## Data model
 
@@ -36,6 +45,8 @@ Firebase Cloud Functions v2 configured in region `us-central1`.
 - `projects/{projectId}`: gained `nodeCount`, `nodeEdgeCount`, `versionCount` integer fields
   (computed client-side at save time) so Firestore rules can enforce the Free/Pro block and
   named-version limits without parsing the opaque `serializedState` JSON blob.
+- `githubInstallations/{installationId}`, `githubOAuthState/{state}`, `githubAnalysisUsage/{uid}`:
+  see `functions/github/README.md`.
 
 ## Razorpay setup (test mode)
 
@@ -45,6 +56,12 @@ firebase functions:secrets:set RAZORPAY_KEY_SECRET
 firebase functions:secrets:set RAZORPAY_WEBHOOK_SECRET
 firebase functions:secrets:set GEMINI_API_KEY
 ```
+
+## GitHub App setup
+
+See `functions/github/README.md` for the full GitHub App registration steps, required secrets
+(`GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_WEBHOOK_SECRET`) and params
+(`GITHUB_APP_SLUG`, `APP_BASE_URL`).
 
 Razorpay Plans are created lazily on first `startSubscription` call and cached in
 `billingConfig/razorpayPlans` — never create them by hand in the dashboard, or the cache and the
