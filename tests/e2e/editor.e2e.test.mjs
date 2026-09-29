@@ -282,6 +282,12 @@ describe('native editor (legacy-parity) — end to end', { skip: browser ? false
       await page.resize(375, 800);
       await open();
       assert.deepEqual(await shown(), [false, false, false], 'the canvas is visible on load');
+      const overlap = await page.eval(S(() => {
+        const title = document.querySelector('.toolbar .title-wrap').getBoundingClientRect();
+        const next = [...document.querySelectorAll('.toolbar button')].find((b) => b.getBoundingClientRect().left >= title.left + 1 && !b.closest('.title-wrap'));
+        return { titleRight: title.right, titleWidth: title.width, nextLeft: next.getBoundingClientRect().left };
+      }));
+      assert.ok(overlap.titleWidth >= 60 && overlap.titleRight <= overlap.nextLeft + 0.5, `toolbar title doesn't paint over the next buttons: ${JSON.stringify(overlap)}`);
       await page.clickSelector('#btn-sidebar');
       await page.waitFor('getComputedStyle(document.querySelector("#sidebar")).display !== "none"');
       // The toolbar scrolls at this width; the inspector toggle may sit outside the visible strip.

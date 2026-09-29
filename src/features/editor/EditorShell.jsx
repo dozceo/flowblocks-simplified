@@ -35,6 +35,8 @@ const TYPE_OPTIONS = ['Service', 'Database', 'Queue', 'UI', 'Actor', 'External A
  * aren't GraphIR) and the one keyboard map (legacy onKey). GraphIR changes go through `actions`.
  */
 const COMPACT_QUERY = '(max-width: 900px)';
+/** Save states that need no attention; narrow toolbars hide them to make room (fb-editor-fixes.css). */
+const ROUTINE_SAVE_STATES = new Set(['Saved', 'Saving…', 'Editing…']);
 
 function useMediaQuery(query) {
   const get = () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(query).matches;
@@ -380,7 +382,7 @@ export default function EditorShell({ store, actions, sizerBox, entitlements, ai
                   onChange={(e) => setNameDraft(e.target.value)}
                   onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur(); }}
                   onBlur={() => { const v = (nameDraft || '').trim(); if (nameDraft != null && v && v !== S.graph.project.name) actions.renameProject(v); setNameDraft(null); }} />
-                <span className="save-state" id="save-state" aria-live="polite">{saveStatus}</span>
+                <span className="save-state" id="save-state" aria-live="polite" data-tone={ROUTINE_SAVE_STATES.has(saveStatus) ? 'ok' : 'attention'}>{saveStatus}</span>
               </div>
               <div className="spacer" />
               <button className="search-pill" id="btn-search" aria-label="Search blocks" onClick={() => setPalette({ searchOnly: true })}><Icon name="search" className="sm" /><span>Search</span><span className="kbd">{MOD}F</span></button>
