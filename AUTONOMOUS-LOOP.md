@@ -22,13 +22,14 @@ Status vocabulary:
 |---|---|---|
 | Graph core parity + store + conflict + version storage + autosave + codec + security | `npm run test:core` | 59/59 pass |
 | Client regression + plan drift + repo hygiene + telemetry | `npm run test:client` | 9/9 pass |
-| Functions (GitHub analyzer, AI limits, project audit, plans) | `npm run test:functions` | 30/30 pass |
+| Functions (GitHub analyzer + install claims, AI limits, project audit, plans) | `npm run test:functions` | 33/33 pass |
 | Firestore rules (emulator) | `npm run test:rules:isolated` | 10/10 pass |
 | Service ↔ rules integration (Auth + Firestore emulators) | `npm run test:integration` | 8/8 pass |
 | Integrity triggers (Functions + Firestore emulators) | `npm run test:triggers` | 4/4 checks pass |
 | Comp grants vs billing events (Firestore emulator) | `npm run test:billing` | 5/5 checks pass |
-| Whole app: production build + emulators + Chrome | `npm run test:app` | 8/8 checks pass |
-| Browser E2E: editor shell, sheets, boundaries, real EditorPage | `npm run test:e2e` | 26/26 pass |
+| Admin 2FA attempts (Firestore emulator) | `npm run test:admin` | 4/4 checks pass |
+| Whole app: production build + emulators + Chrome | `npm run test:app` | 9/9 checks pass |
+| Browser E2E: editor shell, sheets, boundaries, real EditorPage | `npm run test:e2e` | 27/27 pass |
 | Production build | `npm run build` | passes |
 
 Build chunks:
@@ -114,6 +115,21 @@ Security:
     `ADMIN_EMAILS` param (`40f96e4`). BUILD VERIFIED: no address in `dist/`.
 15. **External links: only http(s)/mailto are ever stored or opened** (`f9fe11a`). This covers
     memory, bundles and repo sources. Also pinned the chat markdown sink with hostile-input tests.
+16. **GitHub installation takeover closed** (`6d45b1f`):
+    - The install callback trusted `installation_id` from the URL.
+    - It now refuses installations linked to another account, and ones not created or updated
+      during this flow.
+    - Full fix pending: GitHub OAuth verification (see Blocked).
+17. **Admin 2FA** (`0f616cd`):
+    - reset had no attempt limit
+    - verify's lockout was racy
+    - codes were replayable
+
+    Now one transactional attempt function handles all three. EMULATOR VERIFIED.
+18. **The legacy editor is no longer deployed**, and security and cache headers were added
+    (`0b8b792`). The removal is BUILD VERIFIED; the headers REQUIRE LIVE VERIFICATION.
+19. **Modals trap focus**, and editor shortcuts can't edit the graph behind a modal (`3f1d276`).
+    BROWSER VERIFIED; the test fails without the fix.
 
 Editor and app UX:
 
@@ -152,9 +168,17 @@ Editor and app UX:
    - Open one project in two tabs and edit both; the conflict sheet appears.
    - Send 21 AI requests in under a minute; the 21st says "try again in a minute", with no upsell.
    - Admin: comp a paying Pro user to Max; the next renewal keeps Max.
+   - Headers: `curl -sI https://flowblockss.web.app/app` shows `cache-control: no-cache` and
+     `x-frame-options: SAMEORIGIN`. `/assets/<any>.js` shows `immutable`.
+     `/legacy/flowblocks.html` serves the SPA, not the legacy editor.
 
 **Other external blockers:**
 - GitHub App Setup URL confirmation (see `GITHUB-SESSION-HANDOFF.md`).
+- **GitHub installation ownership proof** (security; see `functions/github/README.md` →
+  "Security"):
+  1. Enable "Request user authorization (OAuth) during installation".
+  2. Add `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`.
+  3. Then implement the `code` → `/user/installations` check in `githubInstallCallback`.
 - Live Razorpay webhook and `aiGateway` secret verification (audit Part 23).
 - The first GitHub Actions run of the new CI jobs (needs a push).
 - A Firebase web API key restriction to the production domains, in the Google Cloud console.
