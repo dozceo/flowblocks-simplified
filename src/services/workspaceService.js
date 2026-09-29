@@ -1,4 +1,4 @@
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { doc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase/config.js';
 
 export const personalWorkspaceId = (uid) => `personal_${uid}`;
@@ -28,4 +28,12 @@ export async function ensurePersonalWorkspace(user) {
       personalWorkspaceId: workspaceId, plan: 'free'
     };
   });
+}
+
+/** Live users/{uid} profile. Plan changes are written server-side (webhooks, admin grants), so an
+ * open dashboard/editor must hear about them without a reload. Errors (e.g. signed out mid-flight)
+ * are ignored — the last known profile stays in place. */
+export function watchProfile(uid, cb) {
+  if (!db) return () => {};
+  return onSnapshot(doc(db, 'users', uid), (snap) => { if (snap.exists()) cb(snap.data()); }, () => {});
 }

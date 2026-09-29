@@ -1,7 +1,7 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { browserLocalPersistence, createUserWithEmailAndPassword, GoogleAuthProvider, onAuthStateChanged, sendPasswordResetEmail, setPersistence, signInWithEmailAndPassword, signInWithPopup, signOut } from 'firebase/auth';
 import { auth, firebaseConfigured } from '../../firebase/config.js';
-import { ensurePersonalWorkspace } from '../../services/workspaceService.js';
+import { ensurePersonalWorkspace, watchProfile } from '../../services/workspaceService.js';
 
 const AuthContext = createContext(null);
 
@@ -11,13 +11,17 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(firebaseConfigured);
   const [error, setError] = useState(null);
   const [retry, setRetry] = useState(0);
+  const stopProfileWatch = useRef(null);
 
   useEffect(() => {
     if (!auth) return;
     let active = true;
     let generation = 0;
+    const stopWatch = () => { stopProfileWatch.current?.(); stopProfileWatch.current = null; };
+    const cacheProfile = (uid, data) => { try { localStorage.setItem(`fb.profile.${uid}`, JSON.stringify(data)); } catch (_) { /* storage blocked */ } };
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       const current = ++generation;
+      stopWatch();
       if (!active) return;
       setLoading(true); setError(null); setUser(nextUser); setProfile(null);
       if (!nextUser) { setLoading(false); return; }
@@ -25,7 +29,12 @@ export function AuthProvider({ children }) {
         const nextProfile = await ensurePersonalWorkspace(nextUser);
         if (active && current === generation) {
           setProfile(nextProfile);
-          try { localStorage.setItem(`fb.profile.${nextUser.uid}`, JSON.stringify(nextProfile)); } catch (_) { /* storage blocked */ }
+          cacheProfile(nextUser.uid, nextProfile);
+          stopProfileWatch.current = watchProfile(nextUser.uid, (live) => {
+            if (!active || current !== generation) return;
+            setProfile(live);
+            cacheProfile(nextUser.uid, live);
+          });
         }
       } catch (err) {
         if (active && current === generation) {
@@ -36,7 +45,7 @@ export function AuthProvider({ children }) {
         }
       } finally { if (active && current === generation) setLoading(false); }
     }, (err) => { if (active) { setError(err); setLoading(false); } });
-    return () => { active = false; unsubscribe(); };
+    return () => { active = false; stopWatch(); unsubscribe(); };
   }, [retry]);
 
   const value = useMemo(() => ({

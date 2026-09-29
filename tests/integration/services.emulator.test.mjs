@@ -1,4 +1,4 @@
-/* Drives the real src/services/projectService.js (loaded through Vite SSR, so import.meta.env
+/* Drives the real src/services/{project,workspace}Service.js (loaded through Vite SSR, so import.meta.env
  * works) against the Auth + Firestore emulators with the real firestore.rules. Proves the
  * client's create/duplicate/delete transactions satisfy the project-cap rules end to end.
  *
@@ -72,4 +72,18 @@ test('Pro is uncapped', async () => {
   for (let i = 0; i < 5; i++) await svc.createProject(uid, ws, `P${i}`);
   const list = await svc.listProjects(uid, ws);
   assert.equal(list.length, 5);
+});
+
+test('watchProfile: a server-side plan change reaches an open session without reload', async () => {
+  const { uid } = await freshUser();
+  const seen = [];
+  let resolvePro;
+  const gotPro = new Promise((r) => { resolvePro = r; });
+  const stop = workspace.watchProfile(uid, (p) => { seen.push(p.plan); if (p.plan === 'pro') resolvePro(); });
+  // Webhook-style write through the Admin SDK (rules bypassed), exactly like functions/webhooks.js.
+  await env.withSecurityRulesDisabled((a) => a.firestore().collection('users').doc(uid).set({ plan: 'pro', planStatus: 'active' }, { merge: true }));
+  await Promise.race([gotPro, new Promise((_, rej) => setTimeout(() => rej(new Error(`no live update; saw ${seen}`)), 8000))]);
+  stop();
+  assert.equal(seen[0], 'free');
+  assert.equal(seen.at(-1), 'pro');
 });
