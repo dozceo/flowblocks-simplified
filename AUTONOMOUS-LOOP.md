@@ -205,7 +205,7 @@ Functions` step now gets past IAM entirely and starts actually updating function
 
 Two new, unrelated blockers surfaced once IAM stopped being the problem:
 
-1. **Real bug, fixed in this session (uncommitted): region mismatch.** `projectAuditTrigger` and
+1. **Real bug, fixed and pushed (`bfb38f8`): region mismatch.** `projectAuditTrigger` and
    `versionSnapshotGc` (`functions/projectIntegrity.js`) are Firestore-triggered (Gen2), which
    requires the Eventarc trigger to live in the *same region as the Firestore database itself* —
    confirmed via `gcloud firestore databases list --project=flowblockss` to be `asia-south1`, not
@@ -236,10 +236,30 @@ Two new, unrelated blockers surfaced once IAM stopped being the problem:
    this can't recur. `migration/react-v1` still merges into `main` as usual; `main`'s push is what
    ships.
 
-Once the region-fix commit is pushed to `main`, rerun its `Deploy to Firebase` run and inspect the
-log the same way as before (`gh run view <id> --log --job <jobId> | grep -n -iE
-"error|failed|✔|preparing"`); if quota is still hit, that's the point to request the increase
-rather than keep retrying blind.
+**BLOCKED-EXTERNAL (2026-09-29, current) — one stale function to delete by hand:**
+
+`bfb38f8` is live on `main`. Run `36580118935` got further than ever: Firestore rules deployed
+(`✔ released rules firestore.rules`), the CPU-quota errors from blocker 2 above didn't recur, and
+the functions source uploaded fine. It failed on a new, unrelated, and much smaller issue:
+`versionSnapshotGc` used to be deployed at `us-central1` (from before this session's region fix).
+Now that local source declares it at `asia-south1`, Firebase CLI sees the old `us-central1` copy as
+orphaned and — correctly, since the deploy step never passes `--force` — refuses to delete it
+non-interactively rather than silently dropping a live function:
+
+```
+Error: The following functions are found in your project but do not exist in your local source code:
+	versionSnapshotGc(us-central1)
+Aborting because deletion cannot proceed in non-interactive mode. To fix, manually delete the functions by running:
+	firebase functions:delete versionSnapshotGc --region us-central1
+```
+
+Confirmed via `gcloud functions list` (read-only) that `projectAuditTrigger` has no such stale
+`us-central1` twin — it never successfully deployed before this session, so only `versionSnapshotGc`
+needs the one-time cleanup. Deleting a live function is a production action (`.claude/CLAUDE.md`
+§11), so run `firebase functions:delete versionSnapshotGc --region us-central1` yourself, then
+rerun the `Deploy to Firebase` workflow on `main` and inspect the log the same way as before
+(`gh run view <id> --log --job <jobId> | grep -n -iE "error|failed|✔|preparing"`). If this was the
+last blocker, the next run should also reach and complete the Hosting step.
 
 **Original hosting-only-account note (superseded by the above, kept for history):**
 
