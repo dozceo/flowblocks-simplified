@@ -293,7 +293,7 @@ export default function DashboardPage() {
     <UpgradeSheet
       open={upgradeOpen}
       action="Make room for your next system"
-      benefit={`Free includes ${entitlementsFor(profile.plan).projectLimit} local projects. Upgrade to Pro for unlimited projects, 6,000 blocks and connections per project, and 100 AI requests a month.`}
+      benefit={`Free includes ${entitlementsFor('free').projectLimit} projects. Upgrade to Pro for unlimited projects, ${entitlementsFor('pro').nodeEdgeLimit.toLocaleString('en-US')} blocks and connections per project, and ${entitlementsFor('pro').aiMonthlyLimit} AI requests a month.`}
       ctaLabel="Try Pro for 7 days"
       returnFocusRef={newProjectBtnRef}
       onClose={() => setUpgradeOpen(false)}

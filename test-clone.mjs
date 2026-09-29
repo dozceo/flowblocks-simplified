@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const html = fs.readFileSync(path.join(here, 'flowblocks.html'), 'utf8');
+const html = fs.readFileSync(path.join(here, 'flowblocks.html'), 'utf8').replace(/\r\n/g, '\n');
 const begin = html.indexOf('const FB = {};');
 const end = html.indexOf('/* ============================================================================\n * FlowBlocks App — infrastructure');
 if (begin < 0 || end < 0) {

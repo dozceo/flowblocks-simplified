@@ -23,11 +23,20 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Run Core Algorithmic Tests
+      - name: Install Functions Dependencies
+        run: npm ci --prefix functions
+
+      - name: Run Legacy Algorithmic Tests
         run: |
           node test-clone.mjs
           node test-layout.mjs
           node test-scale.mjs
+
+      - name: Run Graph Core Parity, Client and Functions Tests
+        run: |
+          npm run test:core
+          npm run test:client
+          npm run test:functions
 
       - name: Run Build
         env:
@@ -41,3 +50,33 @@ jobs:
           VITE_USE_FIREBASE_EMULATORS: "false"
           VITE_RAZORPAY_KEY_ID: ${{ secrets.VITE_RAZORPAY_KEY_ID || 'rzp_test_Tgi7r7orUlfcmZ' }}
         run: npm run build
+
+  emulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Firestore Rules Tests (emulator)
+        run: npm run test:rules:isolated
+      - name: Service Integration Tests (Auth + Firestore emulators)
+        run: npm run test:integration
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+      - run: npm ci
+      - name: Browser E2E (headless Chrome)
+        run: npm run test:e2e
