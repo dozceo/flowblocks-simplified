@@ -60,6 +60,37 @@ async function geminiKeyConfigured() {
   }
 }
 
+/**
+ * One authenticator-code attempt, atomically. Verify and reset both go through here, so both share
+ * the lockout/backoff — reset used to allow unlimited guesses, and a stolen admin Google session
+ * could brute-force it to strip 2FA. The transaction serializes concurrent attempts on the
+ * adminAuth doc, so a parallel burst can't all read "no lockout". A code is accepted at most once
+ * (lastUsedCounter), so an observed code can't be replayed within its 30-second window.
+ * Returns { ok: true, data } or { ok: false } — throws only for lockout / not-enrolled.
+ * Exported for the emulator test.
+ */
+export async function consumeTotpAttempt(db, uid, code, email, now = Date.now()) {
+  const ref = db.collection('adminAuth').doc(uid);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new HttpsError('failed-precondition', 'No authenticator is enrolled yet.');
+    const data = snap.data();
+    const remaining = Math.max(0, (data.lockoutUntil || 0) - now);
+    if (remaining > 0) throw new HttpsError('resource-exhausted', `Too many attempts. Try again in ${Math.ceil(remaining / 1000)}s.`);
+    const totp = totpFor(data.secret, email);
+    const delta = /^\d{6}$/.test(code) ? totp.validate({ token: code, window: 1, timestamp: now }) : null;
+    const counter = delta === null ? null : totp.counter({ timestamp: now }) + delta;
+    if (delta === null || (data.lastUsedCounter != null && counter <= data.lastUsedCounter)) {
+      const failedAttempts = (data.failedAttempts || 0) + 1;
+      const backoff = BACKOFF_MS[Math.min(failedAttempts, BACKOFF_MS.length - 1)];
+      tx.update(ref, { failedAttempts, lockoutUntil: backoff > 0 ? now + backoff : 0 });
+      return { ok: false };
+    }
+    tx.update(ref, { failedAttempts: 0, lockoutUntil: 0, lastUsedCounter: counter });
+    return { ok: true, data };
+  });
+}
+
 function totpFor(secretBase32, email) {
   return new OTPAuth.TOTP({
     issuer: ISSUER, label: email, algorithm: 'SHA1', digits: 6, period: 30,
@@ -102,22 +133,12 @@ export const adminTotpVerify = onCall({ region: 'us-central1' }, async (request)
   const code = String((request.data || {}).code || '').trim();
   if (!/^\d{6}$/.test(code)) throw new HttpsError('invalid-argument', 'Enter the 6-digit code from your authenticator app.');
   const db = getFirestore();
+  const attempt = await consumeTotpAttempt(db, uid, code, request.auth.token.email);
+  if (!attempt.ok) throw new HttpsError('invalid-argument', 'Incorrect code.');
   const ref = db.collection('adminAuth').doc(uid);
-  const snap = await ref.get();
-  if (!snap.exists) throw new HttpsError('failed-precondition', 'No authenticator is enrolled yet.');
-  const data = snap.data();
-  const remaining = Math.max(0, (data.lockoutUntil || 0) - Date.now());
-  if (remaining > 0) throw new HttpsError('resource-exhausted', `Too many attempts. Try again in ${Math.ceil(remaining / 1000)}s.`);
-  const delta = totpFor(data.secret, request.auth.token.email).validate({ token: code, window: 1 });
-  if (delta === null) {
-    const failedAttempts = (data.failedAttempts || 0) + 1;
-    const backoff = BACKOFF_MS[Math.min(failedAttempts, BACKOFF_MS.length - 1)];
-    await ref.update({ failedAttempts, lockoutUntil: backoff > 0 ? Date.now() + backoff : 0 });
-    throw new HttpsError('invalid-argument', 'Incorrect code.');
-  }
   const expiresAt = Date.now() + SESSION_MS;
   await Promise.all([
-    ref.update({ confirmed: true, failedAttempts: 0, lockoutUntil: 0 }),
+    ref.update({ confirmed: true }),
     db.collection('adminSessions').doc(uid).set({ verifiedAt: Date.now(), expiresAt })
   ]);
   return { sessionExpiresAt: expiresAt };
@@ -130,11 +151,8 @@ export const adminTotpReset = onCall({ region: 'us-central1' }, async (request) 
   const code = String((request.data || {}).code || '').trim();
   const db = getFirestore();
   const ref = db.collection('adminAuth').doc(uid);
-  const snap = await ref.get();
-  if (!snap.exists) throw new HttpsError('failed-precondition', 'No authenticator is enrolled.');
-  if (totpFor(snap.data().secret, request.auth.token.email).validate({ token: code, window: 1 }) === null) {
-    throw new HttpsError('invalid-argument', 'Incorrect code — cannot reset without verifying the current authenticator.');
-  }
+  const attempt = await consumeTotpAttempt(db, uid, code, request.auth.token.email);
+  if (!attempt.ok) throw new HttpsError('invalid-argument', 'Incorrect code — cannot reset without verifying the current authenticator.');
   await Promise.all([ref.delete(), db.collection('adminSessions').doc(uid).delete()]);
   return { reset: true };
 });

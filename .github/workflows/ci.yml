@@ -73,6 +73,8 @@ jobs:
         run: npm run test:triggers
       - name: Comp Grants vs Billing Events (Firestore emulator)
         run: npm run test:billing
+      - name: Admin 2FA Attempts (Firestore emulator)
+        run: npm run test:admin
       - name: Whole-App Smoke (production build + Auth/Firestore emulators + headless Chrome)
         run: npm run test:app
 
