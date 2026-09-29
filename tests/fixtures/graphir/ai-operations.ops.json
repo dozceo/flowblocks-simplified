@@ -1,0 +1,149 @@
+{
+  "summary": "Add payments and harden the gateway",
+  "operations": [
+    {
+      "op": "createNode",
+      "args": {
+        "label": "Payments",
+        "type": "Service",
+        "tempId": "t1",
+        "shape": "hexagon"
+      },
+      "reason": "Checkout needs it"
+    },
+    {
+      "op": "createEdge",
+      "args": {
+        "source": "Order service",
+        "target": "t1",
+        "label": "charges",
+        "relationshipType": "calls"
+      }
+    },
+    {
+      "op": "updateNode",
+      "args": {
+        "nodeId": "API gateway",
+        "status": "blocked",
+        "tags": [
+          "edge",
+          " rate-limited "
+        ]
+      }
+    },
+    {
+      "op": "renameNode",
+      "args": {
+        "nodeId": "Catalog service",
+        "label": "Catalog API"
+      }
+    },
+    {
+      "op": "updateEdge",
+      "args": {
+        "source": "Web app",
+        "target": "API gateway",
+        "label": "HTTPS"
+      }
+    },
+    {
+      "op": "createGroup",
+      "args": {
+        "nodeIds": [
+          "Web app",
+          "Mobile app"
+        ],
+        "name": "Clients"
+      }
+    },
+    {
+      "op": "createModule",
+      "args": {
+        "nodeIds": [
+          "Auth service",
+          "Redis sessions"
+        ],
+        "name": "Identity",
+        "tempId": "m1"
+      }
+    },
+    {
+      "op": "moveNodeToModule",
+      "args": {
+        "nodeId": "t1",
+        "moduleId": "Identity"
+      }
+    },
+    {
+      "op": "addDecision",
+      "args": {
+        "title": "Stripe for payments",
+        "body": "Fastest path to launch.",
+        "targetId": "t1"
+      }
+    },
+    {
+      "op": "addRisk",
+      "args": {
+        "title": "Gateway is a SPOF",
+        "targetId": "API gateway"
+      }
+    },
+    {
+      "op": "addAssumption",
+      "args": {
+        "title": "Traffic under 1k rps"
+      }
+    },
+    {
+      "op": "addNote",
+      "args": {
+        "title": "Revisit after launch",
+        "targetId": "Identity"
+      }
+    },
+    {
+      "op": "deleteEdge",
+      "args": {
+        "source": "Orders",
+        "target": "Event bus"
+      }
+    },
+    {
+      "op": "deleteNode",
+      "args": {
+        "nodeId": "Notification worker"
+      }
+    },
+    {
+      "op": "changeLayout",
+      "args": {
+        "direction": "TD"
+      }
+    },
+    {
+      "op": "createEdge",
+      "args": {
+        "source": "Nope",
+        "target": "API gateway"
+      }
+    },
+    {
+      "op": "createEdge",
+      "args": {
+        "source": "API gateway",
+        "target": "API gateway"
+      }
+    },
+    {
+      "op": "teleport",
+      "args": {}
+    },
+    {
+      "op": "changeLayout",
+      "args": {
+        "direction": "sideways"
+      }
+    }
+  ]
+}

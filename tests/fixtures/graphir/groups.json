@@ -1,0 +1,192 @@
+{
+  "project": {
+    "id": "prj_loyw3vas9ff3ei",
+    "name": "Untitled system",
+    "createdAt": 1700000000315,
+    "updatedAt": 1700000000322
+  },
+  "board": {
+    "direction": "TB",
+    "arrowStyle": "curved"
+  },
+  "nodes": [
+    {
+      "id": "n_loyw3vbkysz4is",
+      "mermaidId": "Web",
+      "label": "Web app",
+      "shape": "rect",
+      "type": "",
+      "status": "",
+      "description": "",
+      "tags": [],
+      "owner": "",
+      "x": -46,
+      "y": 162,
+      "scale": 1,
+      "parent": null,
+      "classes": [],
+      "style": ""
+    },
+    {
+      "id": "n_loyw3vbrqud0nh",
+      "mermaidId": "Mobile",
+      "label": "Mobile app",
+      "shape": "rect",
+      "type": "",
+      "status": "",
+      "description": "",
+      "tags": [],
+      "owner": "",
+      "x": 140,
+      "y": 162,
+      "scale": 1,
+      "parent": null,
+      "classes": [],
+      "style": ""
+    },
+    {
+      "id": "n_loyw3vc5ryra3n",
+      "mermaidId": "Kit",
+      "label": "Component kit",
+      "shape": "rect",
+      "type": "",
+      "status": "",
+      "description": "",
+      "tags": [],
+      "owner": "",
+      "x": -46,
+      "y": 22,
+      "scale": 1,
+      "parent": null,
+      "classes": [],
+      "style": ""
+    },
+    {
+      "id": "n_loyw3vcjc7mmuf",
+      "mermaidId": "API",
+      "label": "API",
+      "shape": "rect",
+      "type": "",
+      "status": "",
+      "description": "",
+      "tags": [],
+      "owner": "",
+      "x": 47,
+      "y": 302,
+      "scale": 1,
+      "parent": null,
+      "classes": [],
+      "style": ""
+    },
+    {
+      "id": "n_loyw3vcqwzyxs6",
+      "mermaidId": "Jobs",
+      "label": "Background jobs",
+      "shape": "rect",
+      "type": "",
+      "status": "",
+      "description": "",
+      "tags": [],
+      "owner": "",
+      "x": 47,
+      "y": 442,
+      "scale": 1,
+      "parent": null,
+      "classes": [],
+      "style": ""
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_loyw3vcxy1h2nf",
+      "source": "n_loyw3vbkysz4is",
+      "target": "n_loyw3vcjc7mmuf",
+      "label": "",
+      "relationshipType": "",
+      "description": "",
+      "stroke": "solid",
+      "head": "arrow",
+      "bidir": false,
+      "arrowStyle": "auto"
+    },
+    {
+      "id": "e_loyw3vd43xo58z",
+      "source": "n_loyw3vbrqud0nh",
+      "target": "n_loyw3vcjc7mmuf",
+      "label": "",
+      "relationshipType": "",
+      "description": "",
+      "stroke": "solid",
+      "head": "arrow",
+      "bidir": false,
+      "arrowStyle": "auto"
+    },
+    {
+      "id": "e_loyw3vdbtwawci",
+      "source": "n_loyw3vcjc7mmuf",
+      "target": "n_loyw3vcqwzyxs6",
+      "label": "",
+      "relationshipType": "",
+      "description": "",
+      "stroke": "solid",
+      "head": "arrow",
+      "bidir": false,
+      "arrowStyle": "auto"
+    },
+    {
+      "id": "e_loyw3vdisvlrnw",
+      "source": "n_loyw3vc5ryra3n",
+      "target": "n_loyw3vbkysz4is",
+      "label": "",
+      "relationshipType": "",
+      "description": "",
+      "stroke": "dotted",
+      "head": "arrow",
+      "bidir": false,
+      "arrowStyle": "auto"
+    }
+  ],
+  "groups": [
+    {
+      "id": "g_loyw3vbdcc1d8k",
+      "name": "Frontend",
+      "mermaidId": "Frontend",
+      "nodeIds": [
+        "n_loyw3vbkysz4is",
+        "n_loyw3vbrqud0nh"
+      ],
+      "parentGroupId": null,
+      "parent": null,
+      "color": "teal",
+      "shadow": true
+    },
+    {
+      "id": "g_loyw3vbyakrrcl",
+      "name": "Shared UI",
+      "mermaidId": "Shared",
+      "nodeIds": [
+        "n_loyw3vc5ryra3n"
+      ],
+      "parentGroupId": "g_loyw3vbdcc1d8k",
+      "parent": null
+    },
+    {
+      "id": "g_loyw3vcccvygk0",
+      "name": "Backend",
+      "mermaidId": "Backend",
+      "nodeIds": [
+        "n_loyw3vcjc7mmuf",
+        "n_loyw3vcqwzyxs6"
+      ],
+      "parentGroupId": null,
+      "parent": null
+    }
+  ],
+  "modules": [],
+  "notes": [],
+  "metadata": {
+    "classDefs": {},
+    "unsupported": [],
+    "schema": 2
+  }
+}

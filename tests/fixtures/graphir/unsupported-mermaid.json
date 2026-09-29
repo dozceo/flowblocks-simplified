@@ -1,0 +1,123 @@
+{
+  "project": {
+    "id": "prj_loyw3vlan98ac3",
+    "name": "Untitled system",
+    "createdAt": 1700000000693,
+    "updatedAt": 1700000000700
+  },
+  "board": {
+    "direction": "LR",
+    "arrowStyle": "curved"
+  },
+  "nodes": [
+    {
+      "id": "n_loyw3vlvmcy3a6",
+      "mermaidId": "A",
+      "label": "Start",
+      "shape": "rect",
+      "type": "",
+      "status": "",
+      "description": "",
+      "tags": [],
+      "owner": "",
+      "x": 75,
+      "y": 0,
+      "scale": 1,
+      "parent": null,
+      "classes": [
+        "hot"
+      ],
+      "style": ""
+    },
+    {
+      "id": "n_loyw3vm2hdd2qp",
+      "mermaidId": "B",
+      "label": "Choice",
+      "shape": "diamond",
+      "type": "",
+      "status": "",
+      "description": "",
+      "tags": [],
+      "owner": "",
+      "x": 321,
+      "y": 0,
+      "scale": 1,
+      "parent": null,
+      "classes": [],
+      "style": "fill:#bbf"
+    },
+    {
+      "id": "n_loyw3vmgoh6crx",
+      "mermaidId": "C",
+      "label": "Done",
+      "shape": "rect",
+      "type": "",
+      "status": "",
+      "description": "",
+      "tags": [],
+      "owner": "",
+      "x": 567,
+      "y": 0,
+      "scale": 1,
+      "parent": null,
+      "classes": [],
+      "style": ""
+    },
+    {
+      "id": "n_loyw3vmuincqty",
+      "mermaidId": "class",
+      "label": "class",
+      "shape": "rect",
+      "type": "",
+      "status": "",
+      "description": "",
+      "tags": [],
+      "owner": "",
+      "x": 75,
+      "y": 104,
+      "scale": 1,
+      "parent": null,
+      "classes": [],
+      "style": ""
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_loyw3vm92f6ekh",
+      "source": "n_loyw3vlvmcy3a6",
+      "target": "n_loyw3vm2hdd2qp",
+      "label": "",
+      "relationshipType": "",
+      "description": "",
+      "stroke": "solid",
+      "head": "arrow",
+      "bidir": false,
+      "arrowStyle": "auto"
+    },
+    {
+      "id": "e_loyw3vmnc42v4a",
+      "source": "n_loyw3vm2hdd2qp",
+      "target": "n_loyw3vmgoh6crx",
+      "label": "yes",
+      "relationshipType": "",
+      "description": "",
+      "stroke": "solid",
+      "head": "arrow",
+      "bidir": false,
+      "arrowStyle": "auto"
+    }
+  ],
+  "groups": [],
+  "modules": [],
+  "notes": [],
+  "metadata": {
+    "classDefs": {
+      "hot": "fill:#f96,stroke:#333"
+    },
+    "unsupported": [
+      "click A \"https://example.com\"",
+      "linkStyle 0 stroke:#f00"
+    ],
+    "schema": 2
+  }
+}
