@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import EditorShell from '../features/editor/EditorShell.jsx';
+import FeatureBoundary from '../features/editor/FeatureBoundary.jsx';
 import UpgradeSheet from '../components/UpgradeSheet.jsx';
 import ConflictSheet from '../components/ConflictSheet.jsx';
 import Button from '../components/ui/Button.jsx';
@@ -227,7 +228,17 @@ export default function EditorPage() {
     download(`${fileBase(s.graph)}.flowblocks.json`, new Blob([graphJSON(s)], { type: 'application/json' }));
   }, [store]);
 
-  const shell = <EditorShell store={store} actions={actions} sizerBox={sizerBox} track={track} entitlements={entitlements} aiUsage={aiUsage} saveStatus={status} onHome={() => navigate('/app')} onUpgradePrompt={(action, benefit) => setUpgradePrompt({ action, benefit })} />;
+  // The store (graph + autosave) lives here, above the shell — so if the editor UI itself crashes,
+  // the work is still intact and exportable, and the UI can be remounted without a reload.
+  const shell = <FeatureBoundary name="The editor" fallback={(retry) => (
+    <StatePage title="The editor hit a problem" message="Your system is safe — changes are saved on this device and sync as usual. Reopen the editor, or export a copy first.">
+      <Button type="button" variant="primary" onClick={retry}>Reopen editor</Button>
+      <Button type="button" onClick={exportLocal}>Export this device’s copy</Button>
+      <Button as={Link} to="/app" variant="plain">Back to projects</Button>
+    </StatePage>
+  )}>
+    <EditorShell store={store} actions={actions} sizerBox={sizerBox} track={track} entitlements={entitlements} aiUsage={aiUsage} saveStatus={status} onHome={() => navigate('/app')} onUpgradePrompt={(action, benefit) => setUpgradePrompt({ action, benefit })} />
+  </FeatureBoundary>;
   if (!project && error) return <StatePage title="Could not open project" message={error}><Button as={Link} to="/app" variant="primary">Back to projects</Button></StatePage>;
   if (loadError) return <StatePage title="Could not open project" message={loadError}><Button as={Link} to="/app" variant="primary">Back to projects</Button></StatePage>;
   if (!project || reveal !== 'shown') {

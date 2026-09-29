@@ -16,6 +16,7 @@ import { buildModuleBundle, importModuleBundle } from './memory/moduleBundle.js'
 import { createView3D } from './view3d/index.js';
 import { Memory } from './memory/memory.js';
 import { useView3D } from './view3d/View3DLayer.jsx';
+import FeatureBoundary from './FeatureBoundary.jsx';
 import Icon from './Icon.jsx';
 import { toast as showToast } from '../../components/ui/Toast.jsx';
 
@@ -408,17 +409,17 @@ export default function EditorShell({ store, actions, sizerBox, entitlements, ai
               </div>
             </header>
             <div className="workspace">
-              <Sidebar hidden={!sidebarOpen} />
-              <Stage ref={stageRef}><AIDock ref={aiRef} /></Stage>
-              <aside className={`inspector${inspectorOpen ? '' : ' hidden'}`} id="inspector" aria-label="Inspector"><Inspector /></aside>
+              <FeatureBoundary name="The navigator" as="aside" className={`sidebar${sidebarOpen ? '' : ' hidden'}`} id="sidebar"><Sidebar hidden={!sidebarOpen} /></FeatureBoundary>
+              <Stage ref={stageRef}><FeatureBoundary name="The AI assistant" compact><AIDock ref={aiRef} /></FeatureBoundary></Stage>
+              <aside className={`inspector${inspectorOpen ? '' : ' hidden'}`} id="inspector" aria-label="Inspector"><FeatureBoundary name="The inspector"><Inspector /></FeatureBoundary></aside>
             </div>
           </div>
         </div>
         <datalist id="type-options">{TYPE_OPTIONS.map((t) => <option key={t} value={t} />)}</datalist>
-        <Palette open={!!palette} searchOnly={!!palette?.searchOnly} onClose={() => setPalette(null)} />
-        <SheetHost sheet={sheet} onClose={() => setSheet(null)} />
-        <Menu menu={menu} onClose={() => setMenu(null)} />
-        <TypographyPopover anchor={typo} onClose={() => setTypo(null)} />
+        <FeatureBoundary name="The command palette" compact resetKey={!!palette}><Palette open={!!palette} searchOnly={!!palette?.searchOnly} onClose={() => setPalette(null)} /></FeatureBoundary>
+        <FeatureBoundary name="This dialog" compact resetKey={sheet?.kind || null}><SheetHost sheet={sheet} onClose={() => setSheet(null)} /></FeatureBoundary>
+        <FeatureBoundary name="This menu" compact resetKey={menu}><Menu menu={menu} onClose={() => setMenu(null)} /></FeatureBoundary>
+        <FeatureBoundary name="Typography" compact resetKey={typo}><TypographyPopover anchor={typo} onClose={() => setTypo(null)} /></FeatureBoundary>
       </div>
     </EditorContext.Provider>
   );

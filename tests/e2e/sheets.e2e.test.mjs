@@ -28,7 +28,7 @@ const open = async (kase, width = 1440) => {
 const text = () => page.eval('document.querySelector(".conflict-sheet").innerText');
 const clickButton = (label) => page.eval((l) => [...document.querySelectorAll('.conflict-sheet button')].find((b) => b.textContent === l).click(), label);
 
-describe('ConflictSheet', { skip: browser ? false : 'no Chrome/Edge installed (set CHROME_PATH)' }, () => {
+describe('page-level sheets and editor boundaries', { skip: browser ? false : 'no Chrome/Edge installed (set CHROME_PATH)' }, () => {
   test('reviews both sides and hands the reviewed cloud revision to "keep this device"', async () => {
     await open('conflict');
     await page.waitFor('document.querySelector(".conflict-sheet__review")');
@@ -66,5 +66,24 @@ describe('ConflictSheet', { skip: browser ? false : 'no Chrome/Edge installed (s
     assert.ok(m.left >= 0 && m.right <= m.vw, JSON.stringify(m));
     assert.ok(m.sw <= m.vw, 'no horizontal page scroll');
     await page.screenshot(path.join(process.env.FB_SHOTS || path.join(root, 'node_modules', '.cache'), 'conflict-375.png')).catch(() => {});
+  });
+
+  test('FeatureBoundary: a crashing area is replaced by a notice; siblings keep working; Try again and resetKey recover', async () => {
+    await page.resize(1440, 900);
+    await page.goto(`${base}/tests/e2e/sheets.html?case=boundary`);
+    await page.waitFor('document.querySelector(".fb-feature-error")', 60000);
+    assert.match(await page.eval('document.querySelector(".fb-feature-error").innerText'), /The inspector hit a problem.*Your system is unchanged/s);
+    assert.equal(await page.eval('document.querySelector(".healthy").dataset.name'), 'ai', 'sibling area still rendered');
+    // Still broken: Try again re-crashes into the notice instead of taking the page down.
+    await page.eval('document.querySelector(".fb-feature-error button").click()');
+    await page.waitFor('document.querySelector(".fb-feature-error")');
+    // Cause fixed: Try again recovers.
+    await page.eval('window.__crash = null; document.querySelector(".fb-feature-error button").click()');
+    await page.waitFor('document.querySelectorAll(".healthy").length === 2');
+    // A resetKey change also recovers without a click.
+    await page.eval('window.__crash = "inspector"; window.__resetKey()');
+    await page.waitFor('document.querySelector(".fb-feature-error")');
+    await page.eval('window.__crash = null; window.__resetKey()');
+    await page.waitFor('document.querySelectorAll(".healthy").length === 2 && !document.querySelector(".fb-feature-error")');
   });
 });

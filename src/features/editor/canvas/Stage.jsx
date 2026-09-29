@@ -11,6 +11,7 @@ import { applyDragRepulsion, buildDragRepulsion, computeDeclutter } from './magn
 import NodeBlock from './NodeBlock.jsx';
 import Icon from '../Icon.jsx';
 import View3DLayer, { useView3D } from '../view3d/View3DLayer.jsx';
+import FeatureBoundary from '../FeatureBoundary.jsx';
 
 const EMPTY_MAP = new Map();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -877,7 +878,7 @@ const Stage = forwardRef(function Stage({ children }, ref) {
       </div>
       {children}
       {v3d.btn === 'loading' ? <div className="v3d-loading" role="status">Loading 3D…</div> : null}
-      <View3DLayer engine={v3d} frame={{ model, display, selection: S.selection, vp, size, ctx: S.ctx, mode: S.mode }} />
+      <FeatureBoundary name="The 3D view" compact><View3DLayer engine={v3d} frame={{ model, display, selection: S.selection, vp, size, ctx: S.ctx, mode: S.mode }} /></FeatureBoundary>
     </main>
   );
 

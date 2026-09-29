@@ -24,3 +24,8 @@
 /* AI dock: its width formula can still overlap the bottom-left zoom control / bottom-right minimap
  * on medium widths; narrow it further so it clears both in the common case. */
 .fb-editor .ai-dock { width: min(560px, max(300px, calc(100% - 620px))); }
+
+/* FeatureBoundary fallback (src/features/editor/FeatureBoundary.jsx): one editor area crashed and
+ * was replaced; the rest of the editor keeps working. */
+.fb-editor .fb-feature-error { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; font-size: 13px; color: var(--label-2); }
+.fb-editor .fb-feature-error.compact { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 50; flex-direction: row; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--surface); box-shadow: var(--pop-shadow); white-space: nowrap; }
