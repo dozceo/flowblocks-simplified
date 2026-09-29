@@ -10,6 +10,8 @@ import MermaidPane from './MermaidPane.jsx';
 import { Memory } from '../memory/memory.js';
 import { useMemoryQuery } from '../memory/MemoryUI.jsx';
 
+/** Chat history and Rich Memory live in localStorage / IndexedDB; the project itself syncs. */
+const DEVICE_ONLY = 'Stored in this browser only — it doesn’t sync to your account or other devices. “Export complete backup” keeps a copy.';
 const TABS = [['structure', 'Structure'], ['mermaid', 'Mermaid'], ['modules', 'Modules'], ['versions', 'Versions'], ['memory', 'Memory'], ['chat', 'Chat']];
 
 /** Legacy #sidebar: segmented tabs, a scrolling body, and a drag resizer (width persisted). */
@@ -214,6 +216,7 @@ function MemoryView() {
       {items === null ? <li className="empty-hint">Loading…</li> : !list.length ? <li className="empty-hint">{query.trim() ? 'No matches.' : 'No memory saved yet. Attach notes, links, images or PDFs from any block’s Inspector panel.'}</li> : null}
       {list.map((it) => <li key={it.id} role="listitem"><div className="row" onClick={() => ui.revealMemoryTarget(it)}><span className="row-glyph"><Icon name={Memory.ICONS[it.kind] || 'note'} className="sm" /></span><span className="name">{it.title}</span><span className="muted">{it.kind}</span></div></li>)}
     </ul>
+    <p className="help" style={{ margin: '8px 12px' }}>{DEVICE_ONLY}</p>
   </>;
 }
 
@@ -237,6 +240,7 @@ function ChatView() {
             </div>
           ))}
       </div>
+      <p className="help" style={{ margin: '8px 12px' }}>{DEVICE_ONLY}</p>
     </div>
   );
 }
