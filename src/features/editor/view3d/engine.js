@@ -8,6 +8,7 @@
  * ==========================================================================*/
 import { clamp, depth as Depth, index as gIndex, log } from '../../../core/graph/index.js';
 import { Settings } from '../settings.js';
+import { autoDiffTransition } from './autoDiff.js';
 import { buildGLB } from './glb.js';
 
 const EMPTY_SET = new Set();
@@ -616,11 +617,13 @@ export function createEngine(env, hub) {
     /** Called after every Stage render while 3D is on (legacy Canvas.render → View3D.onRender). */
     onRender() {
       if (!this.on || !this.ready) return;
-      this.checkAutoDiff();
+      const modeChanged = this.checkAutoDiff();
       const ctx = this.F().ctx;
       const ctxChanged = this.lastCtx !== ctx; this.lastCtx = ctx;
+      if (modeChanged) this.applyLighting();
       this.sync();
-      if (ctxChanged) this.scope.methods.fly(this.fitRig(this.modeAngles()), 900);
+      // Auto Diff must re-fly like setMode — otherwise depth stacks change under a stale camera.
+      if (ctxChanged || modeChanged) this.scope.methods.fly(this.fitRig(this.modeAngles()), 900);
       this.renderHud();
     },
     /** Compare / AI proposal turns Diff on automatically; leaving it restores the previous mode. */
@@ -628,8 +631,9 @@ export function createEngine(env, hub) {
       const D = this.F().display;
       const has = !!(D && D.status && D.status.size > 0);
       const had = this._hadDiff; this._hadDiff = has;
-      if (has && !had && this.mode !== 'diff') { this.autoDiff = this.mode; this.mode = 'diff'; }
-      else if (!has && had && this.autoDiff) { this.mode = this.autoDiff; this.autoDiff = null; }
+      const next = autoDiffTransition(this.mode, this.autoDiff, has, had);
+      this.mode = next.mode; this.autoDiff = next.autoDiff;
+      return next.changed;
     },
     sync(snap) {
       const F = this.F(); const D = F.display, vm = F.model && F.model.vm; if (!D || !vm) return;
