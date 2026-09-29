@@ -38,12 +38,18 @@ FB.reconcile = (current, parsed) => {
     if (oldModNode) convert.push({ gr, oldModNode });
   }
   void curMidById;
-  // process outermost first
-  convert.sort((a, b) => (a.gr.parentGroupId ? 1 : 0) - (b.gr.parentGroupId ? 1 : 0));
+  // Record each subgraph's parent BEFORE converting: converting an outer module re-homes (clears
+  // parentGroupId on) the groups nested inside it, and the legacy body read it afterwards — a nested
+  // module then lost its parent on every Mermaid round-trip (intentional difference #5).
+  const parentOf = new Map(next.groups.map((x) => [x, x.parentGroupId]));
+  const depthOf = (x) => { let d = 0, p = parentOf.get(x); while (p && d < 64) { d++; p = parentOf.get(next.groups.find((y) => y.id === p)); } return d; };
+  // process outermost first (by nesting depth), so a parent module exists before its children
+  convert.sort((a, b) => depthOf(a.gr) - depthOf(b.gr));
   for (const { gr, oldModNode } of convert) {
     const oldMod = curModByNode.get(oldModNode.id);
     const modNode = FB.makeNode(gr.name, { id: oldModNode.id, mermaidId: gr.mermaidId, x: oldModNode.x, y: oldModNode.y, shape: 'rect', type: oldModNode.type, description: oldModNode.description, tags: FB.clone(oldModNode.tags), owner: oldModNode.owner, status: oldModNode.status });
-    const parentGroup = gr.parentGroupId ? next.groups.find((x) => x.id === gr.parentGroupId) : null;
+    const parentGroupId = parentOf.get(gr);
+    const parentGroup = parentGroupId ? next.groups.find((x) => x.id === parentGroupId) : null;
     const parentMod = parentGroup ? next.modules.find((m) => m.nodeId === (convert.find((c) => c.gr === parentGroup) || {}).oldModNode?.id) : null;
     modNode.parent = parentMod ? parentMod.id : null;
     const mod = Object.assign(FB.clone(oldMod), { name: gr.name });

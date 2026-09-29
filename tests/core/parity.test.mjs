@@ -105,10 +105,41 @@ function scenario(E, input, MapCtor) {
   return out;
 }
 
+/**
+ * Intentional difference #5 (GRAPHIR-CONTRACT.md): legacy reconcile dropped a NESTED module's
+ * parent on every Mermaid round-trip (the outer module's conversion cleared the inner subgraph's
+ * parent link before the inner one read it). The new engine keeps the original parent. Tolerate
+ * exactly that — module nodes whose legacy parent is null where the input graph had one — by
+ * correcting the legacy result, then recompute the legacy diff from it so every other byte of
+ * reconcile / diff / summary is still compared against the legacy engine.
+ */
+function applyIntentionalDifferences(legacy, next, input) {
+  if (!legacy.reconcile || !next.reconcile || !legacy.reparse?.graph) return;
+  const moduleNodeIds = new Set((input.modules || []).map((m) => m.nodeId));
+  const originalParent = new Map(input.nodes.map((n) => [n.id, n.parent ?? null]));
+  const dropped = legacy.reconcile.nodes.filter((n) => moduleNodeIds.has(n.id) && originalParent.get(n.id) && (n.parent ?? null) === null);
+  if (!dropped.length) return;
+  for (const n of dropped) {
+    assert.equal(next.reconcile.nodes.find((x) => x.id === n.id)?.parent, originalParent.get(n.id), `new engine must restore nested module ${n.id}`);
+  }
+  // Re-run the whole legacy scenario (same seeded clock/RNG sequence) with only reconcile's output
+  // corrected — placement of new blocks and the diff depend on it, so they must be recomputed.
+  const fixedIds = new Set(dropped.map((n) => n.id));
+  const corrected = Object.create(OLD);
+  corrected.reconcile = (current, parsed) => {
+    const rec = OLD.reconcile(current, parsed);
+    for (const n of rec.nodes) if (fixedIds.has(n.id)) n.parent = originalParent.get(n.id);
+    return rec;
+  };
+  const redo = deterministic(realm, () => plain(scenario(corrected, input, RealmMap)));
+  for (const key of ['reconcile', 'diffAfterEdit', 'diffSummary']) legacy[key] = redo[key];
+}
+
 for (const [name, graph] of graphs) {
   test(`parity: ${name}`, () => {
     const legacy = deterministic(realm, () => plain(scenario(OLD, graph, RealmMap)));
     const next = deterministic(realm, () => plain(scenario(NEW, graph, Map)));
+    applyIntentionalDifferences(legacy, next, graph);
     for (const key of Object.keys(legacy)) assert.deepStrictEqual(next[key], legacy[key], `${name}: "${key}" differs from legacy`);
     assert.deepStrictEqual(Object.keys(next).sort(), Object.keys(legacy).sort());
   });

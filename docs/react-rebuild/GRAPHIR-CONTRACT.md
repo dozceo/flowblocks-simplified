@@ -136,6 +136,19 @@ Documented here because the parity harness enforces everything *not* listed:
    `tests/core/geometry.parity.test.mjs`, which stubs the same deterministic measurer on both
    sides so the comparison is exact regardless).
 
+5. **Nested modules keep their parent through a Mermaid round-trip (behavior fix).**
+   - The legacy bug: legacy `reconcile` converted the outer module first, and that step cleared
+     the `parentGroupId` of the subgraphs nested inside it before the inner subgraph was
+     converted. So on every Mermaid edit at root scope, a nested module's node lost its
+     `parent` and escaped to the root.
+   - The fix: the new engine records each subgraph's parent before converting, and converts
+     outermost-first by depth.
+   - How parity still holds: `tests/core/parity.test.mjs` (`applyIntentionalDifferences`)
+     re-runs the legacy scenario with only that parent restored, so placement, diff and summary
+     are still compared byte for byte.
+   - The invariant itself is tested for every fixture in `tests/core/mermaidInvariants.test.mjs`.
+   - This is the first difference that changes observable behavior.
+
 Any further intentional difference must be added to this list *and* to the excluded-key handling
 in `tests/core/parity.test.mjs`/`geometry.parity.test.mjs` in the same change.
 

@@ -94,9 +94,12 @@ AI retrieval. `INTERACTION-CONTRACT.md` records the behaviour each surface prese
 
 ## Intentional differences
 
-See `GRAPHIR-CONTRACT.md` → "Intentional differences from the legacy body". There are exactly
-four, all internal wiring substitutions (global lookup → injected resolver/options), none of them
-behavior changes when the same inputs are supplied.
+See `GRAPHIR-CONTRACT.md` → "Intentional differences from the legacy body". There are five:
+- #1–#4 are internal wiring substitutions (global lookup → injected resolver/options). None of
+  them changes behavior when the same inputs are supplied.
+- #5 is a bug fix: nested modules now keep their parent through a Mermaid round-trip. It is
+  tolerated by the harness only for that exact field, and the rest of the result is still
+  compared byte for byte.
 
 ## UI layer (native editor) — built, and how it was checked
 
