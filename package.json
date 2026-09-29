@@ -15,7 +15,8 @@
     "test:client": "node --test tests/projectState.regression.test.mjs",
     "test:core": "node --test tests/core/*.test.mjs",
     "test:e2e": "node --test --test-concurrency=1 tests/e2e/*.e2e.test.mjs",
-    "fixtures:core": "node tests/fixtures/build-fixtures.mjs"
+    "fixtures:core": "node tests/fixtures/build-fixtures.mjs",
+    "test:integration": "firebase emulators:exec --only firestore,auth --project demo-flowblocks \"node --test --test-concurrency=1 tests/integration/*.test.mjs\""
   },
   "dependencies": {
     "firebase": "^12.0.0",

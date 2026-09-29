@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { canCreateProject, entitlementsFor } from '../features/entitlements.js';
-import { createProject, deleteProject, duplicateProject, listProjects, renameProject, syncPendingProjects } from '../services/projectService.js';
+import { ProjectLimitError, createProject, deleteProject, duplicateProject, listProjects, renameProject, syncPendingProjects } from '../services/projectService.js';
 import Button from '../components/ui/Button.jsx';
 import UpgradeSheet from '../components/UpgradeSheet.jsx';
 import GitHubConnectCard from '../features/github/GitHubConnectCard.jsx';
@@ -168,12 +168,23 @@ export default function DashboardPage() {
   async function perform(action) {
     setBusy(true); setError(''); setNotice('');
     try { return await action(); }
-    catch (err) { setError(err.message || 'Could not complete that action.'); return null; }
+    catch (err) {
+      if (err instanceof ProjectLimitError) setUpgradeOpen(true);
+      else setError(err.message || 'Could not complete that action.');
+      return null;
+    }
     finally { setBusy(false); await refresh(); }
   }
 
+  /** Fast path for the upgrade prompt; the service and Firestore rules enforce the same cap. */
+  function hasProjectSlot() {
+    if (canCreateProject(profile.plan, projects.length)) return true;
+    setUpgradeOpen(true);
+    return false;
+  }
+
   async function addProject() {
-    if (!canCreateProject(profile.plan, projects.length)) { setUpgradeOpen(true); return; }
+    if (!hasProjectSlot()) return;
     const project = await perform(() => createProject(user.uid, workspaceId));
     if (project) navigate(`/app/${encodeURIComponent(project.id)}`);
   }
@@ -192,6 +203,7 @@ export default function DashboardPage() {
       setError(err.message?.startsWith('That file') ? err.message : 'Could not read that file. Choose a FlowBlocks GraphIR JSON export.');
       return;
     }
+    if (!hasProjectSlot()) return;
     const project = await perform(() => createProject(user.uid, workspaceId, sourceRecord.name, sourceRecord));
     if (project) navigate(`/app/${encodeURIComponent(project.id)}`);
   }
@@ -208,6 +220,7 @@ export default function DashboardPage() {
   }
   async function duplicate(project) {
     setMenuOpenId(null);
+    if (!hasProjectSlot()) return;
     const copy = await perform(() => duplicateProject(project, user.uid, workspaceId));
     if (copy?.pending) setNotice('Copy saved locally. Cloud sync is pending.');
   }

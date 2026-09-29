@@ -1,12 +1,47 @@
-import { collection, doc, getDocFromServer, getDocs, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
+import { collection, doc, getCountFromServer, getDocFromServer, getDocs, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
 import { db } from '../firebase/config.js';
 import { cacheAll, cacheDelete, cacheGet, cachePut } from './localProjectCache.js';
 import { createProjectRecord, projectCounts, renameProjectRecord } from './projectState.js';
+import { entitlementsFor } from '../features/entitlements.js';
 
 const MAX_SERIALIZED_BYTES = 850_000;
 
 export class ProjectConflictError extends Error {
   constructor() { super('A newer cloud version exists. Your edits are still saved locally. Reload or export your local copy before resolving this conflict.'); this.name = 'ProjectConflictError'; }
+}
+
+/** Thrown when the owner's plan has no free project slot. Firestore rules enforce the same cap
+ * (projectQuota/{uid}), so this only turns a permission-denied into an upgrade prompt. */
+export class ProjectLimitError extends Error {
+  constructor(limit) { super(`Your plan includes ${limit} projects. Delete one or upgrade to create more.`); this.name = 'ProjectLimitError'; this.limit = limit; }
+}
+
+/** Number of projects the owner already has in the cloud — seeds a missing quota counter for
+ * accounts created before the counter existed. Not a transactional read (the web SDK can't query
+ * inside a transaction); an overcount only restricts the caller. */
+async function existingProjectCount(uid) {
+  try { return (await getCountFromServer(query(collection(db, 'projects'), where('workspaceId', '==', `personal_${uid}`)))).data().count; }
+  catch { return 0; }
+}
+
+/** Reserves a project slot inside the create transaction. Rules require projectQuota/{uid} to go
+ * up in the same commit as the project doc, and refuse it past the Free cap. */
+async function reserveProjectSlot(tx, uid, projectId) {
+  const quotaRef = doc(db, 'projectQuota', uid);
+  const [quota, user] = await Promise.all([tx.get(quotaRef), tx.get(doc(db, 'users', uid))]);
+  const stored = quota.exists() ? quota.data().count : 0;
+  const count = stored > 0 ? stored : await existingProjectCount(uid);
+  const limit = entitlementsFor(user.data()?.plan).projectLimit;
+  if (limit != null && count >= limit) throw new ProjectLimitError(limit);
+  return () => tx.set(quotaRef, { count: count + 1, lastProjectId: projectId, updatedAt: serverTimestamp() });
+}
+
+/** Frees the slot in the delete transaction (rules only allow -1 paired with a real delete). */
+async function releaseProjectSlot(tx, uid, projectId) {
+  const quotaRef = doc(db, 'projectQuota', uid);
+  const quota = await tx.get(quotaRef);
+  const count = quota.exists() ? quota.data().count : 0;
+  return () => { if (count > 0) tx.set(quotaRef, { count: count - 1, lastProjectId: projectId, updatedAt: serverTimestamp() }); };
 }
 
 function serialize(record) {
@@ -83,7 +118,9 @@ export async function createProject(uid, workspaceId, name = 'Untitled system', 
     await runTransaction(db, async (tx) => {
       const existing = await tx.get(ref);
       if (existing.exists()) throw new ProjectConflictError();
+      const commitSlot = await reserveProjectSlot(tx, uid, ref.id);
       tx.set(ref, { ownerUid: uid, workspaceId, name, serializedState, revision: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedAtMs: now, ...projectCounts(record) });
+      commitSlot();
     });
     const saved = { ...local, pending: false, pendingCreate: false };
     await cachePut(saved);
@@ -132,6 +169,8 @@ export async function syncPendingProject(project) {
     await runTransaction(db, async (tx) => {
       const snapshot = await tx.get(ref);
       if (snapshot.exists()) throw new ProjectConflictError();
+      const commitSlot = await reserveProjectSlot(tx, project.ownerUid, project.id);
+      commitSlot();
       tx.set(ref, { ownerUid: project.ownerUid, workspaceId: project.workspaceId, name: project.name,
         serializedState: project.serializedState, revision: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedAtMs: project.updatedAtMs,
         ...projectCounts(JSON.parse(project.serializedState)) });
@@ -162,7 +201,9 @@ export async function deleteProject(project) {
       const snapshot = await tx.get(doc(db, 'projects', project.id));
       if (!snapshot.exists()) return;
       if (snapshot.data().revision !== project.revision) throw new ProjectConflictError();
+      const commitRelease = await releaseProjectSlot(tx, project.ownerUid, project.id);
       tx.delete(doc(db, 'projects', project.id));
+      commitRelease();
     });
     await cacheDelete(project.id);
     return { status: 'deleted' };

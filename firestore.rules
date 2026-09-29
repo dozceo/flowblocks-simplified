@@ -19,6 +19,36 @@ service cloud.firestore {
     function withinVersionLimit(data) {
       return ownerPlan(data.ownerUid) != 'free' || data.versionCount <= 7;
     }
+    // Project cap. `projectQuota/{uid}.count` is a per-owner counter the client must bump in the
+    // SAME transaction/batch as every project create (and may lower with every delete); rules
+    // verify the pairing with get()/getAfter(), so it can't be skipped or reused. A missing doc
+    // means 0 — pre-existing users get their real count backfilled by the first create (a higher
+    // count only restricts the caller, so the create path may set any value >= 1).
+    function quotaPath(uid) { return /databases/$(database)/documents/projectQuota/$(uid); }
+    function projectPath(id) { return /databases/$(database)/documents/projects/$(id); }
+    function quotaBefore(uid) { return exists(quotaPath(uid)) ? get(quotaPath(uid)).data.count : 0; }
+    function quotaAfter(uid) { return existsAfter(quotaPath(uid)) ? getAfter(quotaPath(uid)).data.count : 0; }
+    function withinProjectLimit(uid) {
+      let plan = ownerPlan(uid);
+      return plan == 'pro' || plan == 'max' || quotaAfter(uid) <= 3;
+    }
+    function quotaIncrement(uid, before, after, pid) {
+      return after >= before + 1 && (before == 0 || after == before + 1)
+        && !exists(projectPath(pid)) && existsAfter(projectPath(pid))
+        && getAfter(projectPath(pid)).data.ownerUid == uid;
+    }
+    function quotaDecrement(uid, before, after, pid) {
+      return after == before - 1 && after >= 0
+        && exists(projectPath(pid)) && !existsAfter(projectPath(pid))
+        && get(projectPath(pid)).data.ownerUid == uid;
+    }
+    function validQuotaWrite(uid, before) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['count', 'lastProjectId', 'updatedAt'])
+        && data.count is int && data.updatedAt == request.time
+        && data.lastProjectId is string && data.lastProjectId.matches('^[A-Za-z0-9_-]{1,128}$')
+        && (quotaIncrement(uid, before, data.count, data.lastProjectId) || quotaDecrement(uid, before, data.count, data.lastProjectId));
+    }
     function validProject(data) {
       return data.keys().hasOnly(['ownerUid', 'workspaceId', 'name', 'serializedState', 'revision', 'createdAt', 'updatedAt', 'updatedAtMs', 'nodeCount', 'nodeEdgeCount', 'versionCount'])
         && data.ownerUid is string && data.workspaceId is string
@@ -92,7 +122,9 @@ service cloud.firestore {
         && isMember(request.resource.data.workspaceId)
         && request.resource.data.revision == 0
         && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt == request.time
+        && quotaAfter(request.auth.uid) > quotaBefore(request.auth.uid)
+        && withinProjectLimit(request.auth.uid);
       allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
         && isMember(resource.data.workspaceId)
         && validProject(request.resource.data)
@@ -102,6 +134,13 @@ service cloud.firestore {
         && request.resource.data.revision == resource.data.revision + 1
         && request.resource.data.updatedAt == request.time;
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid && isMember(resource.data.workspaceId);
+    }
+
+    match /projectQuota/{uid} {
+      allow get: if isSelf(uid);
+      allow list, delete: if false;
+      allow create: if isSelf(uid) && validQuotaWrite(uid, 0);
+      allow update: if isSelf(uid) && validQuotaWrite(uid, resource.data.count);
     }
 
     // Admin TOTP secret and session state. Written only by Cloud Functions via the Admin SDK,
