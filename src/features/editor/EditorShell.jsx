@@ -34,6 +34,22 @@ const TYPE_OPTIONS = ['Service', 'Database', 'Queue', 'UI', 'Actor', 'External A
  * inspector, command palette, sheets, menus. Owns the UI controller (panels, dialogs, modes that
  * aren't GraphIR) and the one keyboard map (legacy onKey). GraphIR changes go through `actions`.
  */
+const COMPACT_QUERY = '(max-width: 900px)';
+
+function useMediaQuery(query) {
+  const get = () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(query).matches;
+  const [matches, setMatches] = useState(get);
+  useEffect(() => {
+    if (!window.matchMedia) return undefined;
+    const mq = window.matchMedia(query);
+    const on = () => setMatches(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [query]);
+  return matches;
+}
+
 export default function EditorShell({ store, actions, sizerBox, entitlements, aiUsage, saveStatus, onHome, onUpgradePrompt, track }) {
   useSettings();
   const S = useEditorStore(store, useCallback((s) => ({ graph: s.graph, canUndo: s.canUndo, canRedo: s.canRedo, undoLabel: s.undoLabel, mode: s.editorMode, selection: s.selection, ctx: s.context.activeModuleId }), []));
@@ -45,8 +61,19 @@ export default function EditorShell({ store, actions, sizerBox, entitlements, ai
   const [sheet, setSheet] = useState(null);       // null | { kind, ... }
   const [typo, setTypo] = useState(null);         // anchor element
   const [nameDraft, setNameDraft] = useState(null);
-  const sidebarOpen = Settings.get('sidebarOpen') !== false;
-  const inspectorOpen = Settings.get('inspectorOpen') !== false;
+  // Below 900px the navigator and inspector are overlays (legacy CSS) that would cover the whole
+  // canvas if both stayed open. There they become drawers: closed on load, one at a time, dismissed
+  // by tapping the canvas. Desktop keeps the persisted per-panel settings.
+  const compact = useMediaQuery(COMPACT_QUERY);
+  const compactRef = useRef(compact); compactRef.current = compact;
+  const [drawer, setDrawer] = useState(null); // compact only: null | 'sidebar' | 'inspector'
+  useEffect(() => { if (!compact) setDrawer(null); }, [compact]);
+  const setPanel = useCallback((panel, open) => {
+    if (compactRef.current) setDrawer((d) => (open ? panel : d === panel ? null : d));
+    else Settings.set(`${panel}Open`, open);
+  }, []);
+  const sidebarOpen = compact ? drawer === 'sidebar' : Settings.get('sidebarOpen') !== false;
+  const inspectorOpen = compact ? drawer === 'inspector' : Settings.get('inspectorOpen') !== false;
 
   useEffect(() => { applyTheme(); }, []);
   useEffect(() => { if (S.graph) document.title = `${S.graph.project.name} — FlowBlocks`; }, [S.graph?.project?.name]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -98,7 +125,7 @@ export default function EditorShell({ store, actions, sizerBox, entitlements, ai
         const sel = store.getState().selection;
         if (sel.nodes.size === 1) setAnnForm({ kind, target: [...sel.nodes][0] });
         else { store.clearSelection(); setAnnForm({ kind, target: null }); }
-        Settings.set('inspectorOpen', true);
+        setPanel('inspector', true);
         requestAnimationFrame(() => { const el = document.getElementById('inspector'); if (el) el.scrollTop = 0; });
       },
       openMenu: (anchor, items) => setMenu({ anchor, items }),
@@ -148,8 +175,8 @@ export default function EditorShell({ store, actions, sizerBox, entitlements, ai
         else if (it.targetType === 'group') { if (g.groups.some((x) => x.id === it.targetId)) store.selectGroup(it.targetId); }
       },
       select: (ids) => store.select(ids),
-      setSideTab: (tab) => { Settings.set('sidebarTab', tab); Settings.set('sidebarOpen', true); },
-      showSidebar: (v) => Settings.set('sidebarOpen', v),
+      setSideTab: (tab) => { Settings.set('sidebarTab', tab); setPanel('sidebar', true); },
+      showSidebar: (v) => setPanel('sidebar', v),
       openSheet: (kind, extra) => {
         if (kind === 'saveVersion' && store.getState().editorMode !== 'live') { toast('Leave the preview before saving a version.'); return; }
         if (kind === 'compare' && !store.getState().versions.length) { toast('Save a version first, then compare.'); return; }
@@ -161,7 +188,7 @@ export default function EditorShell({ store, actions, sizerBox, entitlements, ai
       setArrowStyle: (style) => { Settings.set('arrowStyle', style); actions.setArrowStyle(style); toast(`Arrow style: ${style === 'straight' ? 'Adaptive straight' : 'Curved'}`); },
       toggleMagnetic: (force) => { const next = force !== undefined ? !!force : Settings.get('magneticRepulsion') === false; Settings.set('magneticRepulsion', next); toast(`Magnetic Repulsion: ${next ? 'On' : 'Off'}`); },
       markDraw: (id) => stage()?.markDraw(id),
-      focusInspectorField: (name) => { Settings.set('inspectorOpen', true); requestAnimationFrame(() => { const f = document.querySelector(`[data-field="${name}"]`); if (f) { f.focus(); f.select?.(); } }); },
+      focusInspectorField: (name) => { setPanel('inspector', true); requestAnimationFrame(() => { const f = document.querySelector(`[data-field="${name}"]`); if (f) { f.focus(); f.select?.(); } }); },
       focusModule: (moduleId) => {
         const st = store.getState();
         const id = moduleId || st.context.activeModuleId || (st.graph.modules.find((m) => st.selection.nodes.has(m.nodeId)) || {}).id;
@@ -346,7 +373,7 @@ export default function EditorShell({ store, actions, sizerBox, entitlements, ai
             <header className="toolbar" role="toolbar" aria-label="Project toolbar">
               <div className="tb-group">
                 <button className="icon-btn" id="btn-home" title="All projects" aria-label="All projects" onClick={onHome}><Icon name="tbBack" /></button>
-                <button className={`icon-btn${sidebarOpen ? ' on' : ''}`} id="btn-sidebar" title="Toggle sidebar" aria-label="Toggle sidebar" onClick={() => Settings.set('sidebarOpen', !sidebarOpen)}><Icon name="tbSidebar" /></button>
+                <button className={`icon-btn${sidebarOpen ? ' on' : ''}`} id="btn-sidebar" title="Toggle sidebar" aria-label="Toggle sidebar" onClick={() => setPanel('sidebar', !sidebarOpen)}><Icon name="tbSidebar" /></button>
               </div>
               <div className="title-wrap">
                 <input className="proj-name" id="proj-name" aria-label="Project name" spellCheck={false} value={projName} size={Math.max(8, Math.min(40, projName.length + 1))}
@@ -405,11 +432,12 @@ export default function EditorShell({ store, actions, sizerBox, entitlements, ai
                 <button className="icon-btn" id="btn-help" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" onClick={() => ui.openSheet('shortcuts')}><Icon name="tbHelp" /></button>
                 <button className="icon-btn" id="btn-settings" title="Settings" aria-label="Settings" onClick={() => ui.openSheet('settings')}><Icon name="gear" /></button>
                 <button className="icon-btn" id="btn-admin-security" title="Admin & Security" aria-label="Admin & Security" onClick={() => ui.openSheet('adminSecurity')}><Icon name="lock" /></button>
-                <button className={`icon-btn${inspectorOpen ? ' on' : ''}`} id="btn-inspector" title="Toggle inspector" aria-label="Toggle inspector" onClick={() => Settings.set('inspectorOpen', !inspectorOpen)}><Icon name="tbInspector" /></button>
+                <button className={`icon-btn${inspectorOpen ? ' on' : ''}`} id="btn-inspector" title="Toggle inspector" aria-label="Toggle inspector" onClick={() => setPanel('inspector', !inspectorOpen)}><Icon name="tbInspector" /></button>
               </div>
             </header>
             <div className="workspace">
               <FeatureBoundary name="The navigator" as="aside" className={`sidebar${sidebarOpen ? '' : ' hidden'}`} id="sidebar"><Sidebar hidden={!sidebarOpen} /></FeatureBoundary>
+              {compact && drawer && <div className="fb-drawer-scrim" aria-hidden="true" onPointerDown={() => setDrawer(null)} />}
               <Stage ref={stageRef}><FeatureBoundary name="The AI assistant" compact><AIDock ref={aiRef} /></FeatureBoundary></Stage>
               <aside className={`inspector${inspectorOpen ? '' : ' hidden'}`} id="inspector" aria-label="Inspector"><FeatureBoundary name="The inspector"><Inspector /></FeatureBoundary></aside>
             </div>

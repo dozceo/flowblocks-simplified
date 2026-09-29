@@ -167,7 +167,7 @@ describe('native editor (legacy-parity) — end to end', { skip: browser ? false
     await page.click(r.cx, r.cy);
     await page.waitFor('[...document.querySelectorAll("#inspector .btn.plain")].some((b) => b.textContent === "Text")');
     await page.eval(S(() => [...document.querySelectorAll('#inspector .btn.plain')].find((b) => b.textContent === 'Text').click()));
-    // The form focuses its Title field on the next frame (and the inspector scrolls to it) � wait
+    // The form focuses its Title field on the next frame (and the inspector scrolls to it) — wait
     // for that instead of clicking a rect that can move under the pointer.
     await page.waitFor('document.activeElement === document.querySelector("#inspector input[placeholder=Title]")');
     await page.type('Capacity notes');
@@ -274,6 +274,27 @@ describe('native editor (legacy-parity) — end to end', { skip: browser ? false
     await page.clickSelector('.v3d-actions button[aria-label="Export GLB 3D model"]');
     await page.waitFor('window.__fb.upgrades.length === 1');
     assert.match(await page.eval('window.__fb.upgrades[0].action'), /3D review/);
+  });
+
+  test('compact (<= 900px): navigator and inspector are drawers — closed on load, one at a time, tap outside closes', async () => {
+    const shown = () => page.eval(S(() => ['#sidebar', '#inspector', '.fb-drawer-scrim'].map((s) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none'; })));
+    try {
+      await page.resize(375, 800);
+      await open();
+      assert.deepEqual(await shown(), [false, false, false], 'the canvas is visible on load');
+      await page.clickSelector('#btn-sidebar');
+      await page.waitFor('getComputedStyle(document.querySelector("#sidebar")).display !== "none"');
+      // The toolbar scrolls at this width; the inspector toggle may sit outside the visible strip.
+      await page.eval(S(() => document.getElementById('btn-inspector').click()));
+      await page.waitFor('getComputedStyle(document.querySelector("#inspector")).display !== "none"');
+      assert.deepEqual(await shown(), [false, true, true], 'opening one drawer closes the other');
+      await page.click(30, 500); // beside the inspector drawer: the scrim
+      await page.waitFor('!document.querySelector(".fb-drawer-scrim")');
+      assert.deepEqual(await shown(), [false, false, false]);
+    } finally {
+      await page.resize(1440, 900);
+    }
+    await page.waitFor('getComputedStyle(document.querySelector("#sidebar")).display !== "none" && getComputedStyle(document.querySelector("#inspector")).display !== "none"');
   });
 
   test('no uncaught page errors during the run', () => {

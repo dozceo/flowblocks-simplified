@@ -12,6 +12,7 @@ import '../../src/styles/subscription.css';
 import '../../src/styles/motion.css';
 import '../../src/styles/fb-editor-host.css';
 import '../../src/styles/fb-editor.css';
+import '../../src/styles/fb-editor-fixes.css'; // same stylesheet stack as src/main.jsx
 import ToastHost from '../../src/components/ui/Toast.jsx';
 import EditorShell from '../../src/features/editor/EditorShell.jsx';
 import { createEditorStore } from '../../src/features/editor/state/createEditorStore.js';
