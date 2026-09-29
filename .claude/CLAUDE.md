@@ -77,7 +77,8 @@ metered Cloud Function gateway.
 8. **2D never depends on WebGL.** 3D loads on demand.
 9. **Use design tokens** (`src/styles/tokens.css`; the editor uses the legacy tokens in
    `fb-editor.css`). No hardcoded hex colors in component logic.
-10. **No production actions from an agent session.**
+10. **Telemetry describes behavior, never content.** Send events only through `src/services/telemetry.js` `track()`. It forwards numbers and allowlisted enum tokens; labels, Mermaid, notes, names and prompts are never sent.
+11. **No production actions from an agent session.**
     - Do not deploy rules or functions.
     - Do not touch production data or live Razorpay settings.
     - Record the required steps under "Blocked" in `AUTONOMOUS-LOOP.md`.

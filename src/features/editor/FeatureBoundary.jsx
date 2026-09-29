@@ -1,4 +1,8 @@
 import React from 'react';
+import { track } from '../../services/telemetry.js';
+
+/** 'The AI assistant' → 'ai_assistant' (a token, never content). */
+const featureToken = (name) => String(name || 'unknown').toLowerCase().replace(/^(the|this) /, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 
 /**
  * Error boundary for one editor feature area (sidebar, inspector, AI dock, 3D layer, sheets…). A
@@ -20,6 +24,7 @@ export default class FeatureBoundary extends React.Component {
   componentDidCatch(error, info) {
     try { console.error(`[editor] ${this.props.name} crashed`, error, info?.componentStack); } catch { /* logging never throws */ }
     try { this.props.onError?.(error, info, this.props.name); } catch { /* ditto */ }
+    track('feature_crash', { feature: featureToken(this.props.name) });
   }
 
   componentDidUpdate(prev) {

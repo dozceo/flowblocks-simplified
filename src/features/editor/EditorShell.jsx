@@ -112,7 +112,7 @@ export default function EditorShell({ store, actions, sizerBox, entitlements, ai
       registerSizer: (fn) => { if (sizerBox) sizerBox.get = fn; },
       getSizer: () => (sizerBox && sizerBox.get ? sizerBox.get() : null),
       toast,
-      track: (e) => track?.(e),
+      track: (e, params) => track?.(e, params),
       upgrade: (action, benefit) => onUpgradePrompt?.(action, benefit),
       home: () => onHome?.(),
       toggleEditMode: (force) => {

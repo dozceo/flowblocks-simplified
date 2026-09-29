@@ -6,6 +6,7 @@ import { ProjectLimitError, createProject, deleteProject, duplicateProject, list
 import Button from '../components/ui/Button.jsx';
 import UpgradeSheet from '../components/UpgradeSheet.jsx';
 import { preloadEditorPage } from '../app/routes.js';
+import { track } from '../services/telemetry.js';
 import GitHubConnectCard from '../features/github/GitHubConnectCard.jsx';
 import PasteMermaidCard from '../features/github/PasteMermaidCard.jsx';
 
@@ -181,6 +182,7 @@ export default function DashboardPage() {
   /** Fast path for the upgrade prompt; the service and Firestore rules enforce the same cap. */
   function hasProjectSlot() {
     if (canCreateProject(profile.plan, projects.length)) return true;
+    track('plan_limit', { kind: 'projects' });
     setUpgradeOpen(true);
     return false;
   }

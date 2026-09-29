@@ -14,6 +14,7 @@ import { watchAiUsage } from '../services/billingService.js';
 import { cacheDelete, cachePut } from '../services/localProjectCache.js';
 import { createProject, getCloudProject, getProject, saveProjectRecord } from '../services/projectService.js';
 import { recoveryName } from '../services/conflict.js';
+import { errorCode, track as trackEvent } from '../services/telemetry.js';
 import { download, fileBase, graphJSON } from '../features/editor/io.js';
 import { createEditorStore } from '../features/editor/state/createEditorStore.js';
 import { createGraphActions } from '../features/editor/state/graphActions.js';
@@ -45,13 +46,13 @@ export default function EditorPage() {
   const store = useMemo(() => createEditorStore({
     limits: { nodeLimit: entitlements.nodeLimit, nodeEdgeLimit: entitlements.nodeEdgeLimit, versionLimit: entitlements.versionLimit },
     onNotice: (n) => {
-      if (n.kind === 'limit') { toast(n.message, 'error'); setUpgradePrompt({ action: n.message, benefit: n.detail || '' }); }
+      if (n.kind === 'limit') { toast(n.message, 'error'); setUpgradePrompt({ action: n.message, benefit: n.detail || '' }); trackEvent('plan_limit', { kind: 'graph' }); }
       else toast(n.message, n.kind === 'ok' ? 'ok' : n.kind);
     }
   }), [projectId]); // eslint-disable-line react-hooks/exhaustive-deps
   // The stage registers its block sizer here, so proposals can size new blocks before preview.
   const sizerBox = useMemo(() => ({ get: null }), [store]);
-  const track = useCallback((event) => { try { window.gtag?.('event', event); } catch { /* analytics optional */ } }, []);
+  const track = useCallback((event, params) => trackEvent(event, params), []);
   const actions = useMemo(() => createGraphActions(store, {
     notify: (kind, message, extra) => {
       if (kind === 'error') toast(message, 'error');
@@ -79,7 +80,7 @@ export default function EditorPage() {
     getProject(projectId, user.uid).then((next) => {
       if (!active) return;
       projectRef.current = next; setProject(next);
-      if (next.conflict) { stoppedRef.current = true; setStatus('Conflict • sync paused'); setConflict({ open: true }); }
+      if (next.conflict) { stoppedRef.current = true; setStatus('Conflict • sync paused'); setConflict({ open: true }); trackEvent('save_conflict', { kind: 'on_open' }); }
       else setStatus(next.pending ? 'Saved locally • sync pending' : 'Saved');
     }).catch((err) => { if (active) { setError(err.message); setStatus('Error'); } });
     return () => { active = false; clearTimeout(timerRef.current); };
@@ -113,6 +114,14 @@ export default function EditorPage() {
     requestAnimationFrame(() => requestAnimationFrame(() => setReveal((r) => (r === 'booting' ? 'leaving' : r))));
   }, [project]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const openedAtRef = useRef(typeof performance !== 'undefined' ? performance.now() : 0);
+  useEffect(() => { openedAtRef.current = typeof performance !== 'undefined' ? performance.now() : 0; }, [projectId]);
+  useEffect(() => {
+    if (reveal !== 'shown') return;
+    const g = store.getState().graph;
+    trackEvent('project_open', { nodes: g?.nodes.length || 0, edges: g?.edges.length || 0, ms: (typeof performance !== 'undefined' ? performance.now() : 0) - openedAtRef.current });
+  }, [reveal]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (reveal !== 'leaving') return undefined;
     const t = setTimeout(() => setReveal('shown'), LEAVE_MS);
@@ -129,9 +138,9 @@ export default function EditorPage() {
     const result = await saveProjectRecord(projectRef.current, record).catch((err) => ({ status: 'local', error: err, project: projectRef.current }));
     projectRef.current = result.project;
     savingRef.current = false;
-    if (result.status === 'conflict') { stoppedRef.current = true; setStatus('Conflict • sync paused'); setConflict({ open: true }); return; }
+    if (result.status === 'conflict') { stoppedRef.current = true; setStatus('Conflict • sync paused'); setConflict({ open: true }); trackEvent('save_conflict', { kind: 'on_save' }); return; }
     if (result.status === 'local') { setStatus('Saved locally • sync pending'); setError(null); }
-    else if (result.status === 'error') { setStatus('Error • local copy kept'); setError(result.error?.message || 'Cloud save failed.'); }
+    else if (result.status === 'error') { setStatus('Error • local copy kept'); setError(result.error?.message || 'Cloud save failed.'); trackEvent('save_failed', { reason: errorCode(result.error) }); }
     else { setStatus('Saved'); setError(null); }
     if (latestRef.current !== record && !stoppedRef.current) {
       const newer = latestRef.current;
@@ -202,6 +211,7 @@ export default function EditorPage() {
     projectRef.current = { ...projectRef.current, revision: cloud.revision, pendingCreate: false, conflict: false };
     latestRef.current = store.record();
     resumeSync();
+    trackEvent('conflict_resolved', { choice: 'keep_local' });
     clearTimeout(timerRef.current);
     await flush();
   }, [store, flush]);
@@ -211,6 +221,7 @@ export default function EditorPage() {
     projectRef.current = cloud; latestRef.current = null;
     clearTimeout(timerRef.current);
     resumeSync(); setStatus('Saved');
+    trackEvent('conflict_resolved', { choice: 'load_cloud' });
     setProject(cloud);
   }, [store]);
   const saveAsNew = useCallback(async () => {
@@ -220,6 +231,7 @@ export default function EditorPage() {
       stoppedRef.current = true; latestRef.current = null;
       await cacheDelete(projectId); // the stale pending copy of the deleted project
       setConflict(null);
+      trackEvent('conflict_resolved', { choice: 'save_as_new' });
       navigate(`/app/${encodeURIComponent(created.id)}`, { replace: true });
     } catch (err) { toast(err.message || 'Could not create the project.', 'error'); }
   }, [store, user.uid, profile?.personalWorkspaceId, projectId, navigate]);

@@ -100,6 +100,7 @@ const AIDock = forwardRef(function AIDock(_, ref) {
       }
     } catch (err) {
       if (err.code === 'ABORT' || c.signal.aborted) { setSheet(null); return; }
+      ui.track('ai_error', { code: String(err.code || 'unknown').toLowerCase(), mode: m });
       if (err.code === 'LIMIT') ui.upgrade('Keep using AI this period', err.message);
       ChatStore.add(pid, { role: 'model', text: `Error: ${err.message}`, mode: m });
       setSheet({ kind: 'error', message: err.message, retry: () => run(m, prompt) });
