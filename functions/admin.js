@@ -1,10 +1,11 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { defineString } from 'firebase-functions/params';
 import { getFirestore } from 'firebase-admin/firestore';
 import { SecretManagerServiceClient } from '@google-cloud/secret-manager';
 import * as OTPAuth from 'otpauth';
 
 /**
- * Admin console access: restricted to a single hardcoded account, gated by a
+ * Admin console access: restricted to the ADMIN_EMAILS accounts (verified email), gated by a
  * TOTP authenticator app (Google Authenticator/Authy) as a second factor.
  * The TOTP secret and session state never leave Cloud Functions — the client
  * only ever sees an otpauth:// URI (to render its own QR code) at enroll time
@@ -12,7 +13,11 @@ import * as OTPAuth from 'otpauth';
  * client access to `adminAuth`/`adminSessions`; only the Admin SDK used here
  * can read or write them.
  */
-const ADMIN_EMAIL = 'dozschizo@gmail.com';
+// Comma-separated, case-insensitive. Set per project in functions/.env.<projectId> (or as a
+// secret-backed env var); the default keeps the existing single-admin setup working on deploy.
+// The client never knows this list — /admin asks adminTotpStatus, which refuses non-admins.
+const ADMIN_EMAILS = defineString('ADMIN_EMAILS', { default: 'dozschizo@gmail.com' });
+const adminEmails = () => new Set(String(ADMIN_EMAILS.value() || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean));
 const SESSION_MS = 12 * 60 * 60 * 1000; // re-verify with the authenticator every 12 hours
 const BACKOFF_MS = [0, 0, 0, 30e3, 120e3, 600e3, 3600e3];
 const ISSUER = 'FlowBlocks Admin';
@@ -20,7 +25,7 @@ const ISSUER = 'FlowBlocks Admin';
 function requireAdminCaller(request) {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required.');
   const token = request.auth.token || {};
-  if ((token.email || '').toLowerCase() !== ADMIN_EMAIL || !token.email_verified) {
+  if (!token.email_verified || !adminEmails().has(String(token.email || '').toLowerCase())) {
     throw new HttpsError('permission-denied', 'This account is not the FlowBlocks administrator.');
   }
   return request.auth.uid;

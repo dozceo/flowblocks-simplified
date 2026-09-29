@@ -9,21 +9,16 @@ import LaunchScreen from './ui/LaunchScreen.jsx';
 import StatePage from './ui/StatePage.jsx';
 import { LoadingRow } from './ui/Spinner.jsx';
 
-const ADMIN_EMAIL = 'dozschizo@gmail.com';
-
-/** Gates /admin behind (1) signing in as the one hardcoded admin email and (2) a TOTP
- * authenticator app (Google Authenticator/Authy) as a second factor. The email check here is
- * only a UX convenience — the actual enforcement is server-side: every adminTotp* Cloud
- * Function independently checks `request.auth.token.email`, and the TOTP secret/session never
- * reach this client at all, so there is nothing here for a modified client to bypass into. */
+/** Gates /admin behind (1) an admin account and (2) a TOTP authenticator app (Google
+ * Authenticator/Authy) as a second factor. The client doesn't know who the admins are — it asks
+ * adminTotpStatus, which refuses anyone not in the server's ADMIN_EMAILS (functions/admin.js).
+ * The TOTP secret/session never reach this client, so there is nothing to bypass into. */
 export default function AdminRoute({ children }) {
   const { user, loading: authLoading } = useAuth();
   const [state, setState] = useState({ phase: 'checking', error: '', sessionExpiresAt: null });
   const [qr, setQr] = useState(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
-
-  const isAdminUser = !!user && (user.email || '').toLowerCase() === ADMIN_EMAIL;
 
   const refreshStatus = useCallback(async () => {
     setState({ phase: 'checking', error: '', sessionExpiresAt: null });
@@ -33,11 +28,12 @@ export default function AdminRoute({ children }) {
       else if (!status.sessionValid) setState({ phase: 'verify', error: '', sessionExpiresAt: null });
       else setState({ phase: 'ready', error: '', sessionExpiresAt: status.sessionExpiresAt });
     } catch (err) {
-      setState({ phase: 'error', error: err.message || 'Could not check admin access.', sessionExpiresAt: null });
+      if (err?.code === 'functions/permission-denied') setState({ phase: 'denied', error: '', sessionExpiresAt: null });
+      else setState({ phase: 'error', error: err.message || 'Could not check admin access.', sessionExpiresAt: null });
     }
   }, []);
 
-  useEffect(() => { if (!authLoading && isAdminUser) refreshStatus(); }, [authLoading, isAdminUser, refreshStatus]);
+  useEffect(() => { if (!authLoading && user) refreshStatus(); }, [authLoading, user, refreshStatus]);
 
   useEffect(() => {
     if (state.phase !== 'enroll' || qr || busy) return;
@@ -68,7 +64,7 @@ export default function AdminRoute({ children }) {
 
   if (authLoading) return <LaunchScreen label="Loading…" />;
   if (!user) return <Navigate to="/login" replace state={{ from: '/admin' }} />;
-  if (!isAdminUser) {
+  if (state.phase === 'denied') {
     return <StatePage title="Not authorized" message="This account does not have admin access.">
       <Button as={Link} to="/app" variant="primary">Return to workspace</Button>
     </StatePage>;
