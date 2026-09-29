@@ -255,11 +255,43 @@ Aborting because deletion cannot proceed in non-interactive mode. To fix, manual
 
 Confirmed via `gcloud functions list` (read-only) that `projectAuditTrigger` has no such stale
 `us-central1` twin — it never successfully deployed before this session, so only `versionSnapshotGc`
-needs the one-time cleanup. Deleting a live function is a production action (`.claude/CLAUDE.md`
-§11), so run `firebase functions:delete versionSnapshotGc --region us-central1` yourself, then
-rerun the `Deploy to Firebase` workflow on `main` and inspect the log the same way as before
-(`gh run view <id> --log --job <jobId> | grep -n -iE "error|failed|✔|preparing"`). If this was the
-last blocker, the next run should also reach and complete the Hosting step.
+needed the one-time cleanup. Done — deleted, and confirmed gone via `gcloud functions list`.
+
+**BLOCKED-EXTERNAL (2026-09-29, current) — region fix confirmed working; two smaller items left:**
+
+The stale-function delete unblocked the big one. Run `36604510495` (manually triggered via
+`workflow_dispatch` on `main`, commit `4e655d4`) is the best result yet:
+`projectAuditTrigger(asia-south1)` and `versionSnapshotGc(asia-south1)` both show
+**"Successful create operation"** — the region fix (`bfb38f8`) is fully working. 19 of 22 functions
+deployed successfully. It still failed overall (exit code 1) on two separate, smaller things:
+
+1. **Cloud Run CPU quota, still occasionally hit** (blocker 2, upthread) — only 3 functions this
+   time: `adminLock(us-central1)`, `adminSetUserPlan(us-central1)`, `githubInstallCallback(us-central1)`.
+   The failing set has shrunk every attempt (7 → 3), which points to transient rollout contention
+   rather than a hard cap — worth just retrying solo (one branch, no concurrent runs) before
+   requesting a quota increase.
+2. **New: no Artifact Registry cleanup policy for `asia-south1`** — the region fix means functions
+   now deploy there for the first time, and Firebase CLI won't proceed non-interactively without
+   one:
+   ```
+   Error: Functions successfully deployed but could not set up cleanup policy in location asia-south1.
+   Pass the --force option to automatically set up a cleanup policy or run
+   'firebase functions:artifacts:setpolicy' to manually set up a cleanup policy.
+   ```
+   This is a one-time setup, same shape as the earlier Gen2 IAM bootstrap bindings. Since deploy.yml
+   deliberately never passes `--force`, run this by hand once:
+   ```
+   firebase functions:artifacts:setpolicy
+   ```
+   (interactive; answer for the `asia-south1` repository. If it needs to run non-interactively,
+   `gcloud artifacts repositories set-cleanup-policies` against the `gcf-artifacts` repo in
+   `asia-south1` is the underlying primitive.)
+
+Both are one-time/production items for a human to run (`.claude/CLAUDE.md` §11). After running the
+cleanup-policy setup, rerun `Deploy to Firebase` on `main` once (not `workflow_dispatch` from an
+agent session — a push, or `gh workflow run`/rerun from your own terminal) and inspect the log the
+same way as before. If the quota errors don't recur, this should finally reach and complete the
+Hosting step.
 
 **Original hosting-only-account note (superseded by the above, kept for history):**
 
