@@ -162,6 +162,32 @@ test('project cap: Free is limited to 3 projects via a counter paired with every
   await assertFails(createProjectDoc(erin, 'erin', 'e6', { ...project('e6'), ownerUid: 'erin', workspaceId: erinWs }));
 });
 
+test('version snapshots: owner-only, written alongside the owned project, deletable after it is gone', async () => {
+  const frank = env.authenticatedContext('frank').firestore();
+  const grace = env.authenticatedContext('grace').firestore();
+  const ws = await bootstrapUser(frank, 'frank');
+  await bootstrapUser(grace, 'grace');
+  const proj = { ownerUid: 'frank', workspaceId: ws, name: 'F', serializedState: '{}', revision: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedAtMs: Date.now(), nodeCount: 0, nodeEdgeCount: 0, versionCount: 0 };
+  await assertSucceeds(createProjectDoc(frank, 'frank', 'fp', proj));
+  const snap = (owner) => ({ ownerUid: owner, snapshot: '{"nodes":[]}', createdAt: serverTimestamp() });
+  const vref = doc(frank, 'projects', 'fp', 'versions', 'v1');
+  await assertSucceeds(setDoc(vref, snap('frank')));
+  await assertSucceeds(getDoc(vref));
+  await assertSucceeds(getDocs(query(collection(frank, 'projects', 'fp', 'versions'), where('ownerUid', '==', 'frank'))));
+  // Strangers can't read, write into someone else's project, or spoof ownership.
+  await assertFails(getDoc(doc(grace, 'projects', 'fp', 'versions', 'v1')));
+  await assertFails(setDoc(doc(grace, 'projects', 'fp', 'versions', 'v2'), snap('grace')));
+  await assertFails(setDoc(doc(grace, 'projects', 'fp', 'versions', 'v3'), snap('frank')));
+  // Shape and size are enforced; a snapshot needs an existing project.
+  await assertFails(setDoc(doc(frank, 'projects', 'fp', 'versions', 'v4'), { ...snap('frank'), extra: 1 }));
+  await assertFails(setDoc(doc(frank, 'projects', 'fp', 'versions', 'v5'), { ...snap('frank'), snapshot: 'x'.repeat(900001) }));
+  await assertFails(setDoc(doc(frank, 'projects', 'nope', 'versions', 'v6'), snap('frank')));
+  // After the project is deleted, the owner can still clean up its snapshots; others never.
+  await assertSucceeds(deleteDoc(doc(frank, 'projects', 'fp')));
+  await assertFails(deleteDoc(doc(grace, 'projects', 'fp', 'versions', 'v1')));
+  await assertSucceeds(deleteDoc(vref));
+});
+
 test('billing collections: client can only read its own subscription/usage/invoices, never write them', async () => {
   const alice = env.authenticatedContext('alice3').firestore();
   const bob = env.authenticatedContext('bob3').firestore();

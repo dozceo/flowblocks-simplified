@@ -134,6 +134,22 @@ service cloud.firestore {
         && request.resource.data.revision == resource.data.revision + 1
         && request.resource.data.updatedAt == request.time;
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid && isMember(resource.data.workspaceId);
+
+      // Version snapshots (full GraphIR copies) live here instead of inside serializedState, so a
+      // project's history can't push it past the 1 MB document limit. Written in the same
+      // transaction as the project document. ownerUid is stored on each
+      // snapshot so the owner can still clean them up after the project document is deleted.
+      match /versions/{versionId} {
+        allow get, list: if signedIn() && resource.data.ownerUid == request.auth.uid;
+        allow create, update: if signedIn()
+          && request.resource.data.keys().hasOnly(['ownerUid', 'snapshot', 'createdAt'])
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.snapshot is string && request.resource.data.snapshot.size() <= 900000
+          && request.resource.data.createdAt == request.time
+          && existsAfter(projectPath(projectId))
+          && getAfter(projectPath(projectId)).data.ownerUid == request.auth.uid;
+        allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      }
     }
 
     match /projectQuota/{uid} {

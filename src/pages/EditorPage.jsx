@@ -102,9 +102,11 @@ export default function EditorPage() {
 
     const recovery = pendingRecoveryRef.current;
     pendingRecoveryRef.current = null;
-    if (recovery && JSON.stringify(recovery.graph) !== JSON.stringify(store.getState().graph)) {
-      store.addRecoverySnapshot(recovery.graph, recovery.name);
-      setTimeout(onSnapshot, 0); // persist it now; the store subscription re-attaches after this effect
+    if (recovery) {
+      const merged = store.mergeVersions(recovery.versions); // versions only this device had
+      const changed = JSON.stringify(recovery.graph) !== JSON.stringify(store.getState().graph);
+      if (changed) store.addRecoverySnapshot(recovery.graph, recovery.name);
+      if (merged || changed) setTimeout(onSnapshot, 0); // persist now; the store subscription re-attaches after this effect
     }
 
     requestAnimationFrame(() => requestAnimationFrame(() => setReveal((r) => (r === 'booting' ? 'leaving' : r))));
@@ -193,6 +195,7 @@ export default function EditorPage() {
   const keepLocal = useCallback(async (cloud) => {
     let cloudRecord = null;
     try { cloudRecord = JSON.parse(cloud.serializedState); } catch { /* unreadable cloud copy: nothing to keep */ }
+    store.mergeVersions(cloudRecord?.versions); // versions saved on the other device survive too
     if (cloudRecord?.graph && JSON.stringify(cloudRecord.graph) !== JSON.stringify(store.getState().graph)) store.addRecoverySnapshot(cloudRecord.graph, recoveryName('cloud'));
     // Rebase onto the cloud revision: the save transaction still refuses if it moves again meanwhile.
     projectRef.current = { ...projectRef.current, revision: cloud.revision, pendingCreate: false, conflict: false };
@@ -202,7 +205,7 @@ export default function EditorPage() {
     await flush();
   }, [store, flush]);
   const loadCloud = useCallback(async (cloud) => {
-    pendingRecoveryRef.current = { graph: store.getState().graph, name: recoveryName('local') };
+    pendingRecoveryRef.current = { graph: store.getState().graph, versions: store.getState().versions, name: recoveryName('local') };
     await cachePut(cloud);
     projectRef.current = cloud; latestRef.current = null;
     clearTimeout(timerRef.current);

@@ -1,8 +1,9 @@
-import { collection, doc, getCountFromServer, getDocFromServer, getDocs, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
+import { collection, doc, getCountFromServer, getDocFromServer, getDocs, query, runTransaction, serverTimestamp, where, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase/config.js';
 import { cacheAll, cacheDelete, cacheGet, cachePut } from './localProjectCache.js';
 import { createProjectRecord, projectCounts, renameProjectRecord } from './projectState.js';
 import { entitlementsFor } from '../features/entitlements.js';
+import { hydrateVersionSnapshots, needsHydration, planVersionStorage, storedVersionIds } from './versionStorage.js';
 
 const MAX_SERIALIZED_BYTES = 850_000;
 
@@ -44,14 +45,49 @@ async function releaseProjectSlot(tx, uid, projectId) {
   return () => { if (count > 0) tx.set(quotaRef, { count: count - 1, lastProjectId: projectId, updatedAt: serverTimestamp() }); };
 }
 
+/** The full client-side record JSON (snapshots inline) — what the local cache and the editor use. */
 function serialize(record) {
   const clean = structuredClone(record);
   delete clean._skipVersionBlobs;
-  const serializedState = JSON.stringify(clean);
+  return JSON.stringify(clean);
+}
+
+/** What the cloud project document stores (version snapshots stripped out) plus the snapshot
+ * documents to write/delete, given the snapshot ids this project already has in the cloud. */
+function planCloudWrite(record, alreadyStored) {
+  const clean = structuredClone(record);
+  delete clean._skipVersionBlobs;
+  const plan = planVersionStorage(clean, alreadyStored);
+  const serializedState = JSON.stringify(plan.cloudRecord);
   if (new TextEncoder().encode(serializedState).length > MAX_SERIALIZED_BYTES) {
     throw new Error('This project exceeds the current cloud document size. Your local copy remains available; export JSON before making more changes.');
   }
-  return serializedState;
+  return { ...plan, serializedState };
+}
+
+const versionRef = (projectId, versionId) => doc(db, 'projects', projectId, 'versions', versionId);
+
+/** Applies a planCloudWrite inside the same transaction as the project document write. */
+function writeVersionDocs(tx, projectId, uid, plan) {
+  for (const u of plan.uploads) tx.set(versionRef(projectId, u.id), { ownerUid: uid, snapshot: u.snapshot, createdAt: serverTimestamp() });
+  for (const id of plan.removed) tx.delete(versionRef(projectId, id));
+}
+
+async function fetchVersionSnapshots(projectId, uid) {
+  const snaps = await getDocs(query(collection(db, 'projects', projectId, 'versions'), where('ownerUid', '==', uid)));
+  return new Map(snaps.docs.map((d) => [d.id, d.data().snapshot]));
+}
+
+/** Loads stored version snapshots back into a cloud project's record. On failure the project is
+ * returned metadata-only; saving it still keeps every stored snapshot (see planVersionStorage). */
+async function hydrate(project) {
+  let record;
+  try { record = JSON.parse(project.serializedState); } catch { return project; }
+  if (!needsHydration(record)) return project;
+  try {
+    const full = hydrateVersionSnapshots(record, await fetchVersionSnapshots(project.id, project.ownerUid));
+    return { ...project, serializedState: JSON.stringify(full) };
+  } catch { return project; }
 }
 
 function normalize(id, data) {
@@ -93,6 +129,7 @@ export async function getProject(id, uid) {
       if (remote.ownerUid !== uid) throw new Error('Project access denied.');
     }
   } catch (error) { if (!cached || !isNetworkError(error)) throw error; online = false; }
+  if (remote && !(cached?.pending || cached?.pendingCreate)) remote = await hydrate(remote);
   if (cached?.pending || cached?.pendingCreate) {
     if (remote && remote.revision !== cached.revision) return { ...cached, conflict: true };
     return cached;
@@ -109,7 +146,7 @@ export async function getCloudProject(id, uid) {
   if (!snapshot.exists()) return null;
   const remote = normalize(snapshot.id, snapshot.data());
   if (remote.ownerUid !== uid) throw new Error('Project access denied.');
-  return remote;
+  return hydrate(remote);
 }
 
 export async function createProject(uid, workspaceId, name = 'Untitled system', sourceRecord = null) {
@@ -121,6 +158,7 @@ export async function createProject(uid, workspaceId, name = 'Untitled system', 
   record.updatedAt = record.graph.project.updatedAt;
   for (const version of record.versions || []) if (version.snapshot?.project) version.snapshot.project.id = ref.id;
   const serializedState = serialize(record);
+  const plan = planCloudWrite(record, new Set()); // size errors surface before anything is cached
   const now = Date.now();
   const local = { id: ref.id, ownerUid: uid, workspaceId, name, serializedState, revision: 0, updatedAtMs: now, pending: true, pendingCreate: true };
   await cachePut(local);
@@ -129,7 +167,8 @@ export async function createProject(uid, workspaceId, name = 'Untitled system', 
       const existing = await tx.get(ref);
       if (existing.exists()) throw new ProjectConflictError();
       const commitSlot = await reserveProjectSlot(tx, uid, ref.id);
-      tx.set(ref, { ownerUid: uid, workspaceId, name, serializedState, revision: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedAtMs: now, ...projectCounts(record) });
+      tx.set(ref, { ownerUid: uid, workspaceId, name, serializedState: plan.serializedState, revision: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedAtMs: now, ...projectCounts(record) });
+      writeVersionDocs(tx, ref.id, uid, plan);
       commitSlot();
     });
     const saved = { ...local, pending: false, pendingCreate: false };
@@ -153,11 +192,13 @@ export async function saveProjectRecord(project, record) {
     const nextRevision = await runTransaction(db, async (tx) => {
       const snapshot = await tx.get(ref);
       if (!snapshot.exists() || snapshot.data().ownerUid !== project.ownerUid) throw new ProjectConflictError();
+      const plan = planCloudWrite(record, storedVersionIds(snapshot.data().serializedState));
       if (snapshot.data().revision !== project.revision) {
-        if (snapshot.data().serializedState === serializedState) return snapshot.data().revision;
+        if (snapshot.data().serializedState === plan.serializedState) return snapshot.data().revision;
         throw new ProjectConflictError();
       }
-      tx.update(ref, { name, serializedState, revision: project.revision + 1, updatedAt: serverTimestamp(), updatedAtMs: now, ...projectCounts(record) });
+      tx.update(ref, { name, serializedState: plan.serializedState, revision: project.revision + 1, updatedAt: serverTimestamp(), updatedAtMs: now, ...projectCounts(record) });
+      writeVersionDocs(tx, project.id, project.ownerUid, plan);
       return project.revision + 1;
     });
     const saved = { ...pending, revision: nextRevision, pending: false, pendingCreate: false };
@@ -181,9 +222,12 @@ export async function syncPendingProject(project) {
       if (snapshot.exists()) throw new ProjectConflictError();
       const commitSlot = await reserveProjectSlot(tx, project.ownerUid, project.id);
       commitSlot();
+      const record = JSON.parse(project.serializedState);
+      const plan = planCloudWrite(record, new Set());
       tx.set(ref, { ownerUid: project.ownerUid, workspaceId: project.workspaceId, name: project.name,
-        serializedState: project.serializedState, revision: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedAtMs: project.updatedAtMs,
-        ...projectCounts(JSON.parse(project.serializedState)) });
+        serializedState: plan.serializedState, revision: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedAtMs: project.updatedAtMs,
+        ...projectCounts(record) });
+      writeVersionDocs(tx, project.id, project.ownerUid, plan);
     });
     const saved = { ...project, pending: false, pendingCreate: false };
     await cachePut(saved);
@@ -199,7 +243,7 @@ export async function renameProject(project, name) {
 }
 
 export async function duplicateProject(project, uid, workspaceId) {
-  const source = JSON.parse(project.serializedState);
+  const source = JSON.parse((await hydrate(project)).serializedState);
   return createProject(uid, workspaceId, `${project.name} copy`, source);
 }
 
@@ -216,10 +260,24 @@ export async function deleteProject(project) {
       commitRelease();
     });
     await cacheDelete(project.id);
+    await deleteVersionDocs(project.id, project.ownerUid);
     return { status: 'deleted' };
   } catch (error) {
     return { status: error instanceof ProjectConflictError ? 'conflict' : isNetworkError(error) ? 'local' : 'error', error };
   }
+}
+
+/** Best-effort cleanup of a deleted project's snapshot documents. Rules let the owner delete them
+ * by ownerUid even after the project document is gone, so a failure here is harmless. */
+async function deleteVersionDocs(projectId, uid) {
+  try {
+    const snaps = await getDocs(query(collection(db, 'projects', projectId, 'versions'), where('ownerUid', '==', uid)));
+    for (let i = 0; i < snaps.docs.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const d of snaps.docs.slice(i, i + 400)) batch.delete(d.ref);
+      await batch.commit();
+    }
+  } catch { /* orphaned snapshots are owner-only readable */ }
 }
 
 export async function syncPendingProjects(uid) {

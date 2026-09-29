@@ -225,6 +225,20 @@ export function createEditorStore(options = {}) {
       set({ versions: r.versions, dirty: true, lastChange: { label: 'Recovery snapshot', kinds: ['versions'] } });
       return r.version;
     },
+    /** Adds versions this project doesn't have yet (by id) — the other side's history after a
+     * cloud conflict, so picking a side never drops a saved version. Kept in time order; named
+     * versions past the plan's cap come in as automatic ones so the project stays saveable. */
+    mergeVersions(incoming) {
+      const have = new Set(state.versions.map((v) => v.id));
+      const extra = (incoming || []).filter((v) => v && v.id && v.snapshot && !have.has(v.id));
+      if (!extra.length) return 0;
+      let named = namedVersionCount(state.versions);
+      const cap = limits.versionLimit;
+      const added = extra.map((v) => (!v.auto && cap != null && named++ >= cap ? { ...v, auto: true } : v));
+      const versions = [...state.versions, ...added].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+      set({ versions, dirty: true, lastChange: { label: 'Merge versions', kinds: ['versions'] } });
+      return added.length;
+    },
     restoreVersion(versionId) {
       const v = state.versions.find((x) => x.id === versionId);
       if (!v || !v.snapshot) { notice('error', 'That version has no saved snapshot to restore.'); return false; }

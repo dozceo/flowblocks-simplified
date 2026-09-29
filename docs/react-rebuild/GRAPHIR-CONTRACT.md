@@ -145,3 +145,18 @@ Project-record migration (`schemaVersion`, `versions[]`, `viewports`, Firestore'
 `serializedState` wrapper) is a separate, larger contract — see `src/core/project/migrate.js` and
 `tests/core/migrate.test.mjs`. GraphIR is what's *inside* `record.graph` and inside every
 `version.snapshot`.
+
+### Cloud storage of version snapshots
+
+In Firestore, the project document's `serializedState` keeps **version metadata only**. Each such
+version carries `snapshotStored: true`, and its `snapshot` lives at
+`projects/{projectId}/versions/{versionId}` as `{ ownerUid, snapshot: <GraphIR JSON>, createdAt }`.
+
+- The snapshot documents are written and deleted in the same transaction as the project document
+  (`src/services/projectService.js` + `src/services/versionStorage.js`).
+- `getProject` and `getCloudProject` put the snapshots back inline, so the editor store, the local
+  IndexedDB cache and exports always see complete records.
+- Records that still have inline snapshots load unchanged. Their next save moves the snapshots out.
+- A version marked `snapshotStored` without an inline snapshot (for example, a rename from the
+  dashboard list) keeps its stored document. Only versions that have been removed from `versions[]`
+  get their document deleted.

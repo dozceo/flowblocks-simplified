@@ -41,6 +41,8 @@ async function freshUser(plan = 'free') {
   return { uid: user.uid, ws: profile.personalWorkspaceId };
 }
 const isLimit = (err) => err?.name === 'ProjectLimitError';
+/** Admin-SDK read (rules bypassed). withSecurityRulesDisabled doesn't return the callback's value. */
+async function admin(fn) { let out; await env.withSecurityRulesDisabled(async (a) => { out = await fn(a.firestore()); }); return out; }
 
 test('Free: create, duplicate and import share one server-enforced cap of 3', async () => {
   const { uid, ws } = await freshUser();
@@ -113,4 +115,68 @@ test('conflict: a stale device is refused and flagged; "keep this device" rebase
   // A project deleted in the cloud reads as null (the sheet offers "save as new").
   await env.withSecurityRulesDisabled((adm) => adm.firestore().collection('projects').doc(created.id).delete());
   assert.equal(await svc.getCloudProject(created.id, uid), null);
+});
+
+test('version snapshots live in their own documents and round-trip through save/load/rename/duplicate/delete', async () => {
+  const { uid, ws } = await freshUser('pro');
+  const cloudDoc = (id) => admin(async (db) => (await db.collection('projects').doc(id).get()).data());
+  const versionIds = (id) => admin(async (db) => (await db.collection('projects').doc(id).collection('versions').get()).docs.map((d) => d.id).sort());
+  // A big graph + 10 snapshots: over 1 MB inline, which the old 850 KB document guard refused.
+  const nodes = Array.from({ length: 300 }, (_, i) => ({ id: `n${i}`, mermaidId: `n${i}`, label: `Service ${i} ${'x'.repeat(300)}`, shape: 'rect', x: i * 10, y: 0, parent: null, tags: [] }));
+  const graph = { project: { name: 'Big' }, board: { direction: 'LR' }, nodes, edges: [], groups: [], modules: [], notes: [], metadata: { schema: 2 } };
+  const versions = Array.from({ length: 10 }, (_, i) => ({ id: `v${i}`, name: `V1.${i}`, auto: i > 2, timestamp: i, snapshot: { ...graph, nodes: nodes.slice(0, 300 - i) } }));
+  const record = { name: 'Big', graph, versions, headVersionId: 'v2', viewports: {} };
+  assert.ok(JSON.stringify(record).length > 1_000_000, 'fixture really is past the old inline ceiling');
+
+  const created = await svc.createProject(uid, ws, 'Big', record);
+  assert.equal(created.pending, false, 'saved to the cloud');
+  const stored = await cloudDoc(created.id);
+  assert.ok(stored.serializedState.length < 200_000, `project doc holds metadata only (${stored.serializedState.length} bytes)`);
+  assert.deepEqual(await versionIds(created.id), versions.map((v) => v.id).sort());
+
+  // Loading hydrates every snapshot back inline, identical to what was saved.
+  const opened = await svc.getProject(created.id, uid);
+  const openedRecord = JSON.parse(opened.serializedState);
+  assert.equal(openedRecord.versions.length, 10);
+  assert.equal(openedRecord.versions[9].snapshot.nodes.length, 291);
+
+  // Pruning a version deletes its document in the same commit; a new one is added.
+  openedRecord.versions = openedRecord.versions.filter((v) => v.id !== 'v5').concat({ id: 'v10', name: 'V2.0', timestamp: 10, snapshot: graph });
+  const saved = await svc.saveProjectRecord(opened, openedRecord);
+  assert.equal(saved.status, 'saved');
+  assert.deepEqual(await versionIds(created.id), ['v0', 'v1', 'v10', 'v2', 'v3', 'v4', 'v6', 'v7', 'v8', 'v9']);
+
+  // Rename from the dashboard list (metadata-only record) keeps every snapshot.
+  const listed = (await svc.listProjects(uid, ws)).find((p) => p.id === created.id);
+  const renamed = await svc.renameProject(listed, 'Big renamed');
+  assert.equal(renamed.status, 'saved');
+  assert.equal((await versionIds(created.id)).length, 10);
+
+  // Duplicating from the list copies the snapshots into the new project.
+  const copy = await svc.duplicateProject((await svc.listProjects(uid, ws)).find((p) => p.id === created.id), uid, ws);
+  assert.equal((await versionIds(copy.id)).length, 10);
+  assert.equal(JSON.parse((await svc.getProject(copy.id, uid)).serializedState).versions[0].snapshot.nodes.length, 300);
+
+  // Deleting a project removes its snapshot documents.
+  const fresh = await svc.getProject(copy.id, uid);
+  assert.equal((await svc.deleteProject(fresh)).status, 'deleted');
+  assert.deepEqual(await versionIds(copy.id), []);
+});
+
+test('legacy projects with inline snapshots load as-is and migrate on their next save', async () => {
+  const { uid, ws } = await freshUser('pro');
+  const id = `${uid}_legacy`;
+  const inline = { name: 'Old', graph: { project: { name: 'Old' }, nodes: [{ id: 'a', label: 'A' }], edges: [] }, versions: [{ id: 'old1', name: 'V1.0', snapshot: { nodes: [{ id: 'a', label: 'then' }], edges: [] } }] };
+  await env.withSecurityRulesDisabled((a) => a.firestore().collection('projects').doc(id).set({
+    ownerUid: uid, workspaceId: ws, name: 'Old', serializedState: JSON.stringify(inline), revision: 3, createdAt: new Date(), updatedAt: new Date(), updatedAtMs: Date.now(), nodeCount: 1, nodeEdgeCount: 1, versionCount: 1
+  }));
+  const opened = await svc.getProject(id, uid);
+  assert.equal(JSON.parse(opened.serializedState).versions[0].snapshot.nodes[0].label, 'then', 'inline snapshot still loads');
+  const saved = await svc.saveProjectRecord(opened, JSON.parse(opened.serializedState));
+  assert.equal(saved.status, 'saved');
+  const docState = await admin(async (db) => JSON.parse((await db.collection('projects').doc(id).get()).data().serializedState));
+  assert.equal(docState.versions[0].snapshot, undefined, 'moved out of the project document');
+  assert.equal(docState.versions[0].snapshotStored, true);
+  const reopened = JSON.parse((await svc.getProject(id, uid)).serializedState);
+  assert.equal(reopened.versions[0].snapshot.nodes[0].label, 'then', 'and hydrates back');
 });

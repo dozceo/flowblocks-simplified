@@ -45,3 +45,22 @@ test('addRecoverySnapshot keeps the other side as an auto version, leaves graph 
   assert.equal(after.dirty, true, 'marked dirty so autosave persists it');
   assert.ok(store.record().versions.some((x) => x.id === v.id), 'included in the persisted record');
 });
+
+test('mergeVersions adds the other side\'s versions once, in time order, demoting named overflow to auto', () => {
+  const { store, actions } = editor(); // versionLimit: 1
+  actions.createNode({ x: 0, y: 0, label: 'A' });
+  const mine = store.saveVersion('Mine');
+  const g = store.getState().graph;
+  const theirs = [
+    { id: 'c1', name: 'Theirs named', auto: false, timestamp: mine.timestamp - 10, snapshot: g },
+    { id: 'c2', name: 'Theirs auto', auto: true, timestamp: mine.timestamp + 10, snapshot: g },
+    { id: mine.id, name: 'Duplicate id', auto: false, timestamp: 0, snapshot: g },
+    { id: 'c3', name: 'No snapshot', auto: false, timestamp: 1 }
+  ];
+  assert.equal(store.mergeVersions(theirs), 2);
+  const vs = store.getState().versions;
+  assert.deepEqual(vs.map((v) => v.id), ['c1', mine.id, 'c2']);
+  assert.equal(vs[0].auto, true, 'named version past the cap arrives as auto (keeps the project saveable)');
+  assert.equal(vs[0].name, 'Theirs named');
+  assert.equal(store.mergeVersions(theirs), 0, 'idempotent');
+});
