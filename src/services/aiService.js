@@ -86,14 +86,15 @@ export function buildAIContext(graph, { selectedNodeIds = [], activeModuleId = n
   const neighbors = new Set();
   if (sel.length) {
     const s = new Set(sel);
-    for (const m of graph.modules) if (s.has(m.nodeId)) for (const n of graph.nodes) if (isDescendantOf(graph, n.id, m.id)) s.add(n.id);
+    for (const m of graph.modules) if (s.has(m.nodeId)) for (const n of graph.nodes) if (isDescendantOf(graph, n.id, m.id, idx)) s.add(n.id);
     for (const e of graph.edges) { if (s.has(e.source) && !s.has(e.target)) neighbors.add(e.target); if (s.has(e.target) && !s.has(e.source)) neighbors.add(e.source); }
     nodeIds = [...s, ...neighbors];
     label = `${sel.length} selected block${sel.length > 1 ? 's' : ''}${neighbors.size ? ` + ${neighbors.size} neighbor${neighbors.size > 1 ? 's' : ''}` : ''}`;
   } else if (activeModuleId) {
     const m = idx.modules.get(activeModuleId);
-    nodeIds = graph.nodes.filter((n) => isDescendantOf(graph, n.id, activeModuleId)).map((n) => n.id);
-    for (const e of graph.edges) { const a = nodeIds.includes(e.source), b = nodeIds.includes(e.target); if (a && !b) neighbors.add(e.target); if (b && !a) neighbors.add(e.source); }
+    nodeIds = graph.nodes.filter((n) => isDescendantOf(graph, n.id, activeModuleId, idx)).map((n) => n.id);
+    const inScope = new Set(nodeIds);
+    for (const e of graph.edges) { const a = inScope.has(e.source), b = inScope.has(e.target); if (a && !b) neighbors.add(e.target); if (b && !a) neighbors.add(e.source); }
     nodeIds = [...nodeIds, ...neighbors];
     label = `Module ${m ? m.name : ''} (${nodeIds.length - neighbors.size} blocks)`;
   } else {

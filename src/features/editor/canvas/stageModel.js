@@ -54,10 +54,11 @@ export function buildStageModel({ g, ctx, sizer, routes, boardStyle }) {
     return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
   };
   const frames = [];
+  const gIdx = buildIndex(g); // one index for every frame-nesting check below
   const depth = (f) => modulePath(g, f.moduleId).length;
   const frameRect = new Map();
   for (const f of vm.frames.slice().sort((a, b) => depth(b) - depth(a))) {
-    const inner = vm.frames.filter((o) => o !== f && isDescendantOf(g, o.nodeId, f.moduleId)).map((o) => frameRect.get(o.moduleId)).filter(Boolean);
+    const inner = vm.frames.filter((o) => o !== f && isDescendantOf(g, o.nodeId, f.moduleId, gIdx)).map((o) => frameRect.get(o.moduleId)).filter(Boolean);
     const r = bbox(f.members, 26, 22);
     if (!r) continue;
     for (const ir of inner) { const x2 = Math.max(r.x + r.w, ir.x + ir.w + 16), y2 = Math.max(r.y + r.h, ir.y + ir.h + 16); r.x = Math.min(r.x, ir.x - 16); r.y = Math.min(r.y, ir.y - 38); r.w = x2 - r.x; r.h = y2 - r.y; }

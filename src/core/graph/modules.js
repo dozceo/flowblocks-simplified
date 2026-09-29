@@ -67,8 +67,10 @@ FB.visibleModel = (g, ctx) => {
   return { visible, rep, edges, frames, groups, ports };
 };
 
-FB.isDescendantOf = (g, nodeId, moduleId) => {
-  const idx = g.__idx || FB.index(g);
+/** `idx` (optional): a prebuilt index for `g`. Pass one when calling this in a loop — without a
+ * cached index FB.index rebuilds it on every call, which made whole-graph scans O(N²). */
+FB.isDescendantOf = (g, nodeId, moduleId, idx) => {
+  idx = idx || g.__idx || FB.index(g);
   let n = idx.nodes.get(nodeId), guard = 0;
   while (n && n.parent && guard++ < 64) {
     if (n.parent === moduleId) return true;
@@ -101,10 +103,11 @@ FB.isNodeLocked = (g, nodeId) => {
   return false;
 };
 
-FB.moduleIO = (g, moduleId) => {
+FB.moduleIO = (g, moduleId, idx) => {
+  idx = idx || g.__idx || FB.index(g); // once, not per edge endpoint
   const inputs = [], outputs = [];
   for (const e of g.edges) {
-    const inS = FB.isDescendantOf(g, e.source, moduleId), inT = FB.isDescendantOf(g, e.target, moduleId);
+    const inS = FB.isDescendantOf(g, e.source, moduleId, idx), inT = FB.isDescendantOf(g, e.target, moduleId, idx);
     if (!inS && inT) inputs.push(e); if (inS && !inT) outputs.push(e);
   }
   return { inputs, outputs };

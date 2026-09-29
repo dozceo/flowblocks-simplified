@@ -1,7 +1,7 @@
 /* Portable module bundles (legacy IO.exportModuleBundle / importModuleBundle): one module's
  * subgraph plus all memory attached to it and its children, as a single self-contained JSON file
  * (blobs inlined as data URLs) another FlowBlocks project can import. */
-import { clone, isDescendantOf, sanitizeId, uid } from '../../../core/graph/index.js';
+import { clone, index, isDescendantOf, sanitizeId, uid } from '../../../core/graph/index.js';
 import { Memory } from './memory.js';
 
 const toDataUrl = (blob) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
@@ -9,7 +9,8 @@ const toDataUrl = (blob) => new Promise((resolve, reject) => { const r = new Fil
 /** @returns {Promise<{ name: string, json: string, moduleName: string } | null>} */
 export async function buildModuleBundle(g, moduleId) {
   const mod = g.modules.find((m) => m.id === moduleId); if (!mod) return null;
-  const nodeIds = new Set([mod.nodeId, ...g.nodes.filter((n) => isDescendantOf(g, n.id, moduleId)).map((n) => n.id)]);
+  const idx = index(g); // once, not per node
+  const nodeIds = new Set([mod.nodeId, ...g.nodes.filter((n) => isDescendantOf(g, n.id, moduleId, idx)).map((n) => n.id)]);
   const nodes = clone(g.nodes.filter((n) => nodeIds.has(n.id)));
   const edges = clone(g.edges.filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target)));
   const modules = clone(g.modules.filter((m) => nodeIds.has(m.nodeId)));

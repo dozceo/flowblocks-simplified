@@ -234,7 +234,7 @@ export const Memory = {
     const g = graph; if (!g) return '';
     const moduleId = scopeKey.startsWith('module-') ? scopeKey.slice(7) : null;
     const idx = gIndex(g);
-    const ids = moduleId ? g.nodes.filter((n) => isDescendantOf(g, n.id, moduleId)).map((n) => n.id) : g.nodes.map((n) => n.id);
+    const ids = moduleId ? g.nodes.filter((n) => isDescendantOf(g, n.id, moduleId, idx)).map((n) => n.id) : g.nodes.map((n) => n.id);
     const set = new Set(ids);
     const nodes = ids.map((id) => idx.nodes.get(id)).filter(Boolean);
     const types = [...new Set(nodes.map((n) => n.type).filter(Boolean))];
@@ -257,8 +257,9 @@ export const Memory = {
     let text = this.heuristicSummary(graph, scopeKey);
     try {
       const moduleId = scopeKey.startsWith('module-') ? scopeKey.slice(7) : null;
-      const ids = moduleId ? graph.nodes.filter((n) => isDescendantOf(graph, n.id, moduleId)).map((n) => n.id) : graph.nodes.map((n) => n.id).slice(0, 300);
-      const idx = gIndex(graph); const set = new Set(ids);
+      const idx = gIndex(graph);
+      const ids = moduleId ? graph.nodes.filter((n) => isDescendantOf(graph, n.id, moduleId, idx)).map((n) => n.id) : graph.nodes.map((n) => n.id).slice(0, 300);
+      const set = new Set(ids);
       const brief = { blocks: ids.map((id) => { const n = idx.nodes.get(id); return { label: n.label, type: n.type || undefined, status: n.status || undefined }; }), connections: graph.edges.filter((e) => set.has(e.source) && set.has(e.target)).length };
       const out = await generate({ system: 'Summarize this system or module in 2-3 tight sentences for another AI to use as background context. No preamble.', prompt: JSON.stringify(brief), temperature: 0.3 });
       if (out && out.trim()) text = out.trim();

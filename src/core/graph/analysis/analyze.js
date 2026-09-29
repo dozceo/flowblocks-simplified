@@ -32,6 +32,6 @@ FB.analyze = (g) => {
   if (g.edges.length >= 4 && unl.length / g.edges.length > 0.6) findings.push({ kind: 'labels', severity: 'low', title: `${unl.length} of ${g.edges.length} connections unlabeled`, detail: 'Naming what flows along a connection makes the system easier to reason about.', ids: [] });
   const byLabel = new Map(); for (const x of leaf) { const k = x.label.trim().toLowerCase(); byLabel.set(k, [...(byLabel.get(k) || []), x.id]); }
   for (const [k, ids] of byLabel) if (ids.length > 1) findings.push({ kind: 'duplicate', severity: 'low', title: `“${idx.nodes.get(ids[0]).label}” appears ${ids.length} times`, detail: 'Duplicate concepts can hide split responsibilities.', ids });
-  for (const m of g.modules) { const io = FB.moduleIO(g, m.id); if (!io.inputs.length && !io.outputs.length && !g.edges.some((e) => e.source === m.nodeId || e.target === m.nodeId)) findings.push({ kind: 'isolated', severity: 'medium', title: `Module “${m.name}” is isolated`, detail: 'Nothing flows in or out of this module.', ids: [m.nodeId] }); }
+  for (const m of g.modules) { const io = FB.moduleIO(g, m.id, idx); if (!io.inputs.length && !io.outputs.length && !g.edges.some((e) => e.source === m.nodeId || e.target === m.nodeId)) findings.push({ kind: 'isolated', severity: 'medium', title: `Module “${m.name}” is isolated`, detail: 'Nothing flows in or out of this module.', ids: [m.nodeId] }); }
   return findings;
 };
