@@ -14,6 +14,37 @@ Status vocabulary:
 1. Keep hardening the native React editor: undo exactness, canvas interactions, resilience.
 2. Close remaining dependability / deploy blockers (rules+functions before hosting).
 
+## Pre-push verification + security audit (2026-09-29, this session)
+
+Full suite re-run before pushing, all green: `test:core` 70/70, `test:client` 13/13,
+`test:functions` 33/33, `test:rules:isolated` 10/10, `test:integration` 8/8 (see flakiness note
+below), `test:billing` 5/5, `test:admin` 4/4, `test:triggers` 4/4, `test:app` 9/9 (see flakiness
+note below), `test:e2e` 27/27, `npm run build` clean.
+
+- `test:integration`'s `watchProfile` test failed once when run back-to-back with 4 other
+  emulator suites in the same minute (port/JVM contention from a leftover Firestore emulator
+  process); passed cleanly in isolation immediately after. Not a code issue.
+- `test:app` failed 3 consecutive times at the paste-Mermaid step, root-caused live via CDP
+  network tracing to Firestore JS SDK WebChannel reconnection churn against the local emulator's
+  long-polling shim under heavy test/process churn (up to 7 reconnecting sessions in 4s, all
+  HTTP 200) — not an app bug. Passed cleanly (9/9) once isolated. Documented in
+  `tests/e2e/app.emulator.mjs`'s header comment (`9e49751`) so it isn't re-diagnosed. Not a deploy
+  gate: `deploy.yml`'s test step only runs `test:core`/`test:client`/`test:functions`, all 100%
+  deterministic.
+
+Security audit: `npm audit` clean on production deps (root); 6-9 moderate findings in devDeps
+(`firebase-tools`, dev-only) and `functions/` all trace to one upstream `uuid` advisory in
+Google's own `gaxios`/`google-gax` internals (needs an explicit-buffer call pattern our code
+never uses) — not force-fixed to avoid a breaking `firebase-admin` downgrade right before deploy.
+Scanned all tracked files for secret-shaped strings/private key blocks (clean). Removed a
+hardcoded live Razorpay key ID from the CI fallback (`6da0638`) — the real secret is already
+configured, so it was pure unnecessary exposure. Confirmed: both `dangerouslySetInnerHTML` sites
+go through XSS-tested `renderMarkdown`; functions CORS config is correct (`onCall` `cors: true`
+is harmless since `request.auth` is still enforced; webhooks are `cors: false`); no admin email
+or secret material in the production build output. One gap found and **deferred, not fixed**: no
+Content-Security-Policy header yet — risky to add untested immediately before a push (could break
+the lazy Three.js CDN load, Razorpay checkout script, or Analytics); added to Medium queue below.
+
 ## System Health (last run: 2026-09-29 — this session)
 
 | Check | Command | Result |
@@ -48,6 +79,11 @@ Verified this session: AI Gateway → Provider pool parent survives serialize→
 
 ## Medium Priority Queue
 
+- **P2 — No Content-Security-Policy header.** `firebase.json` has X-Frame-Options, nosniff,
+  Referrer-Policy and Permissions-Policy, but no CSP. Needs a careful allowlist (Three.js/Anime.js
+  from the CDN used by the lazy 3D chunk, Google Fonts, Firebase, Razorpay's checkout script,
+  Analytics) verified against a real 3D load + a real checkout before shipping — do this as its
+  own change with `npm run test:e2e`/`test:app` re-run after, not folded into an unrelated commit.
 - **P2 — Max plan practical ceiling.**
   - The limit: a gzip-encoded state must fit 850 KB, roughly 8 MB of JSON (about 20k blocks).
   - Max is advertised as unlimited, so either document the ceiling or chunk very large graphs.
