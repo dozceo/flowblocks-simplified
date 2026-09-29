@@ -7,7 +7,17 @@
  *
  *   npm run test:app        (starts the emulators itself; needs Java and a local Chrome/Edge)
  *
- * Runs as a plain script (exit code) under `firebase emulators:exec`. */
+ * Runs as a plain script (exit code) under `firebase emulators:exec`.
+ *
+ * Known flakiness (not an app bug): the Firestore JS SDK talks to the local emulator over a
+ * long-polling WebChannel shim, not native gRPC. Under heavy back-to-back test/emulator churn on
+ * one machine (many emulator processes started/stopped in quick succession, lingering TIME_WAIT
+ * sockets), the SDK can spend several seconds cycling through multiple WebChannel sessions before
+ * a write settles — occasionally past a step's timeout, with the step otherwise silently making no
+ * progress (no error, no navigation). Confirmed via CDP network tracing: up to 7 distinct
+ * Listen/channel sessions opened/closed within 4s around a single createProject() call, all
+ * returning 200. Give the machine a moment between consecutive `npm run test:app` / other emulator
+ * suite invocations, or run this one in isolation, if it times out without a clear error. */
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
