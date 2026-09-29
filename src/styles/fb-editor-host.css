@@ -1,0 +1,24 @@
+/* Host glue for the native editor — loaded after the app's global CSS and BEFORE fb-editor.css.
+ *
+ * 1. Placement: the legacy editor owned the whole window (body height 100%); the React host mounts
+ *    it as a fixed full-window layer. `.fb-ui` hosts editor-styled UI outside the editor (toasts).
+ * 2. Resets: the app's global rules (tokens.css .btn/.field, shell.css button) share class names
+ *    with the legacy design system. Where they set a property the legacy rule leaves alone, it
+ *    would leak into the editor. Each reset below matches the global rule's specificity and loads
+ *    later, so it wins over it — and fb-editor.css loads later still, so every legacy rule
+ *    (equal or higher specificity) still wins over the reset. Values are what the legacy page
+ *    computed for these properties (UA default or inherited). */
+
+.fb-editor { position: fixed; inset: 0; }
+.fb-ui {
+  display: contents;
+  font-family: var(--font); line-height: 1.38; letter-spacing: -0.003em; color: var(--label);
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+}
+
+:where(.fb-editor, .fb-ui) button { cursor: default; }
+:where(.fb-editor, .fb-ui) button:disabled { opacity: revert; cursor: default; }
+:where(.fb-editor, .fb-ui) .btn { font-family: inherit; }
+:where(.fb-editor, .fb-ui) .btn.plain { height: 28px; font-weight: 500; }
+:where(.fb-editor, .fb-ui) .btn.sm { height: 28px; padding: 0 12px; font-size: 13px; }
+:where(.fb-editor, .fb-ui) .field { font-size: inherit; color: inherit; }

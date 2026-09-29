@@ -49,7 +49,7 @@ export default function ShellPage({ page }) {
                 <Button type="button" variant="plain" onClick={logout}>Log out</Button>
               </div>
               <p className="support-id-row">
-                Contacting support? <button type="button" className="support-id-link" onClick={copySupportId}>{supportIdCopied ? 'Copied' : 'Copy support ID'}</button>
+                Contacting support? <button type="button" className="support-id-link" aria-live="polite" onClick={copySupportId}>{supportIdCopied ? 'Copied' : 'Copy support ID'}</button>
               </p>
             </>
           )}

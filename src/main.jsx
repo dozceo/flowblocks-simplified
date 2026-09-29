@@ -7,6 +7,9 @@ import './components/ui/ui.css';
 import './styles/shell.css';
 import './styles/subscription.css';
 import './styles/motion.css';
+import './styles/fb-editor-host.css';
+import './styles/fb-editor.css';
+import './styles/fb-editor-fixes.css';
 
 initTheme();
 

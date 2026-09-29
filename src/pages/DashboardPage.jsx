@@ -56,7 +56,7 @@ function ProjectCard({ project, index = 0, busy, editing, draftName, onDraftName
     onOpen(project);
   }
   function cardKey(event) {
-    if (event.key === 'Enter' && !editing) onOpen(project);
+    if ((event.key === 'Enter' || event.key === ' ') && !editing) { event.preventDefault(); onOpen(project); }
   }
 
   return (

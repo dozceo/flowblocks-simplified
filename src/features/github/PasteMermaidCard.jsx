@@ -92,7 +92,7 @@ export default function PasteMermaidCard({ onClose, returnFocusRef }) {
         <p>Copy this prompt into Claude, Cursor or Codex, pointed at your repo. It reads your real architecture and hands back a map, grouped and labeled — paste it below.</p>
         <div className="gh-prompt-block">
           <pre>{IMPORT_PROMPT}</pre>
-          <Button type="button" size="sm" onClick={copyPrompt}>{copied ? 'Copied' : 'Copy prompt'}</Button>
+          <Button type="button" size="sm" aria-live="polite" onClick={copyPrompt}>{copied ? 'Copied' : 'Copy prompt'}</Button>
         </div>
         <label className="gh-paste-label">
           Paste the Mermaid result

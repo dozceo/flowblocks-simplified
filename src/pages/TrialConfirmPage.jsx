@@ -25,7 +25,10 @@ export default function TrialConfirmPage() {
   const [predictedStartAt] = useState(() => Date.now() + TRIAL_MS);
 
   if (!tier || !TIER_LABEL[tier]) {
-    return <main className="sub-page"><div className="sub-content sub-content--narrow"><p>Choose a plan first.</p><Button as={Link} to="/plans" variant="primary">View plans</Button></div></main>;
+    return <main className="sub-page">
+      <Toolbar left={<Link to="/plans"><Logo /></Link>} right={null} />
+      <div className="sub-content sub-content--narrow"><p>Choose a plan first.</p><Button as={Link} to="/plans" variant="primary">View plans</Button></div>
+    </main>;
   }
 
   async function confirm() {

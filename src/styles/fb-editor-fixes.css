@@ -1,0 +1,26 @@
+/* Hand-written UX fixes on top of the generated legacy stylesheet (fb-editor.css). These are not
+ * present in the legacy source — they fix overflow/collision bugs the legacy layout has always had
+ * — so they live in their own file instead of the generated one (which would lose them on the next
+ * `node scripts/build-editor-css.mjs` run). Every selector below uses a plain (non-:where) class,
+ * which gives it higher specificity than the generated `:where(.fb-editor, .fb-ui) ...` rules, so
+ * these win regardless of file/import order. */
+
+/* Sidebar has 6 tabs (Structure/Mermaid/Modules/Versions/Memory/Chat) in a 284px rail — legacy's own
+ * widths don't all fit, leaving Memory/Chat clipped and unclickable. Let the strip scroll instead. */
+.fb-editor #side-tabs { overflow-x: auto; scrollbar-width: none; }
+.fb-editor #side-tabs::-webkit-scrollbar { display: none; }
+.fb-editor #side-tabs button { flex: none; }
+
+/* Inspector rows with several segmented options (Text align, Box fit, …) can be wider than the
+ * 304px inspector once every label is spelled out; wrap instead of clipping past the edge. */
+.fb-editor .inspector .row { flex-wrap: wrap; row-gap: 4px; }
+.fb-editor .inspector .seg { flex-wrap: wrap; }
+
+/* Toolbar: keep the project name from crowding the search pill before the icon-only breakpoint. */
+@media (max-width: 1300px) {
+  .fb-editor .toolbar .proj-name { max-width: 160px; }
+}
+
+/* AI dock: its width formula can still overlap the bottom-left zoom control / bottom-right minimap
+ * on medium widths; narrow it further so it clears both in the common case. */
+.fb-editor .ai-dock { width: min(560px, max(300px, calc(100% - 620px))); }
