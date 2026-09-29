@@ -18,7 +18,8 @@
     "fixtures:core": "node tests/fixtures/build-fixtures.mjs",
     "test:integration": "firebase emulators:exec --only firestore,auth --project demo-flowblocks \"node --test --test-concurrency=1 tests/integration/*.test.mjs\"",
     "test:triggers": "firebase emulators:exec --only functions,firestore --project demo-flowblocks \"node functions/triggers.emulator.mjs\"",
-    "bench:core": "node scripts/bench-core.mjs"
+    "bench:core": "node scripts/bench-core.mjs",
+    "bench:editor": "node scripts/bench-editor.mjs"
   },
   "dependencies": {
     "firebase": "^12.0.0",
