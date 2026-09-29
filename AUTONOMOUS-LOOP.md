@@ -20,12 +20,14 @@ Status vocabulary:
 
 | Check | Command | Result |
 |---|---|---|
-| Graph core parity + store + conflict + version storage + autosave | `npm run test:core` | 50/50 pass |
+| Graph core parity + store + conflict + version storage + autosave + codec + security | `npm run test:core` | 59/59 pass |
 | Client regression + plan drift + repo hygiene + telemetry | `npm run test:client` | 9/9 pass |
-| Functions (GitHub analyzer, AI request limits, project audit) | `npm run test:functions` | 27/27 pass |
+| Functions (GitHub analyzer, AI limits, project audit, plans) | `npm run test:functions` | 30/30 pass |
 | Firestore rules (emulator) | `npm run test:rules:isolated` | 10/10 pass |
-| Service ↔ rules integration (Auth + Firestore emulators) | `npm run test:integration` | 7/7 pass |
+| Service ↔ rules integration (Auth + Firestore emulators) | `npm run test:integration` | 8/8 pass |
 | Integrity triggers (Functions + Firestore emulators) | `npm run test:triggers` | 4/4 checks pass |
+| Comp grants vs billing events (Firestore emulator) | `npm run test:billing` | 5/5 checks pass |
+| Whole app: production build + emulators + Chrome | `npm run test:app` | 8/8 checks pass |
 | Browser E2E: editor shell, sheets, boundaries, real EditorPage | `npm run test:e2e` | 26/26 pass |
 | Production build | `npm run build` | passes |
 
@@ -33,10 +35,13 @@ Build chunks:
 
 | Chunk | Size |
 |---|---|
-| Entry | 54 kB |
-| vendor-firebase | 559 kB |
+| Entry (preloads only vendor-react) | 54 kB |
 | vendor-react | 261 kB |
-| Editor (lazy) | 353 kB |
+| vendor-firebase (after first paint) | 617 kB |
+| Editor (lazy) | 357 kB |
+
+Performance baselines are in `docs/PERFORMANCE.md`. Commands: `npm run bench:core` and
+`npm run bench:editor -- --prod`.
 
 ## High Priority Queue
 
@@ -44,143 +49,143 @@ Build chunks:
 
 ## Medium Priority Queue
 
-- **P2 — `vendor-firebase` (559 kB) loads on the landing page for signed-out visitors.**
-  - Why: `AuthProvider` imports Firebase statically.
-  - Fix: load it dynamically after first paint.
-  - Risk: Google `signInWithPopup` must still run inside the click's user activation (preload on
-    idle).
-- **P2 — Performance baseline (brief §28).** No recorded numbers yet. Measure these at 100, 500
-  and 1,000 nodes:
-  - initial render
-  - layout
-  - Mermaid reconcile
-  - save serialization
-
-  Then record the numbers here.
-- **P2 — `adminSetUserPlan` can diverge from Razorpay.**
-  - The admin comp grant doesn't mark `planSource`.
-  - A later webhook can silently override it.
-- **P2 — Admin email hardcoded** in `functions/admin.js` + `AdminRoute.jsx`. Move it to a param or a
-  custom claim.
-- **P2 — Mobile toolbar.** At 375px the title and save status crowd the toolbar, and the toolbar
-  scrolls horizontally.
+- **P2 — Max plan practical ceiling.**
+  - The limit: a gzip-encoded state must fit 850 KB, roughly 8 MB of JSON (about 20k blocks).
+  - Max is advertised as unlimited, so either document the ceiling or chunk very large graphs.
+- **P2 — Real-GPU frame timing.** Headless numbers are software-raster. The drag at 500 blocks
+  should be measured on real hardware before optimizing the canvas.
+- **P2 — Hostile snapshot metadata.** A hostile client can list many `snapshotStored` versions in
+  metadata and upload a doc for each. `versionSnapshotGc` only removes unreferenced docs. It could
+  cap the count per project.
 
 ## Low Priority Queue
 
 - P3 — Legacy `test-clone.mjs` / `test-layout.mjs` / `test-scale.mjs` overlap with `tests/core`.
   Retire them once CI has been green on `test:core` for a while.
 - P3 — Coupon stub exported from `functions/index.js`.
-- P3 — `getCloudProject` in the page-harness fake returns the `openAs` helper field (test-only).
+  - It is harmless: it always returns "not active".
+  - Removing it deletes a deployed function, so it's a deploy-time decision.
+- P3 — The two landing page copies differ intentionally: the root copy links the standalone
+  `flowblocks.html`, `public/legacy/` links `/app`. Document this in AGENTS.md.
+- P3 — The frozen legacy HTML still has the O(M·E·N) `moduleIO`. It is the parity oracle and is
+  never modified; the standalone offline app inherits the slowness.
 
 ## Completed This Session
 
 Checkpoint, CI and developer experience:
 
 1. **Checkpointed the native-editor migration** (3 commits) and fixed a racy E2E test.
-   TESTED LOCALLY · BUILD VERIFIED.
-2. **CI runs every suite** (`2e8ff63`, `e15f09d`):
-   - main job: core, client and functions
-   - emulator job: rules, integration and triggers
-   - E2E job
-   - also: `test-clone.mjs` fixed for CRLF checkouts, plus the plan-limit drift test.
+2. **CI runs every suite** (`2e8ff63`, `e15f09d`, `dc02921`, `51a58d3`). The emulator job now runs:
+   - rules
+   - integration
+   - triggers
+   - billing
+   - whole-app smoke
 
    TESTED LOCALLY (the workflow has not yet run on GitHub).
-3. **Agent docs match reality** (`4620329`): AGENTS.md, `.claude/CLAUDE.md`, README and MIGRATION.
+3. **Agent docs match reality** (`4620329`, `9b331ac`).
+4. **Performance baselines** (`3f1003c`, `c059bee`):
+   - Fixed `analyze`: 16.6 s → 4 ms at 1,000 blocks.
+   - Added a core benchmark, a browser benchmark and complexity guards.
 
 Entitlements and billing:
 
-4. **Server-enforced Free project cap** on every creation path (`d07f0a4`). EMULATOR VERIFIED.
-5. **Live profile** (`caeaaa0`): webhook plan changes reach open sessions. EMULATOR VERIFIED.
-6. **`aiGateway` hardening** (`1237fd4`):
-   - 400k-char payload cap
-   - history and role normalization
-   - 20 requests per 60 s burst limit on every plan
-   - the upgrade sheet opens only on the real allowance limit
-
-   TESTED LOCALLY.
+5. **Server-enforced Free project cap** on every creation path (`d07f0a4`). EMULATOR VERIFIED.
+6. **Live profile** (`caeaaa0`). EMULATOR VERIFIED.
+7. **`aiGateway` hardening** (`1237fd4`): payload cap, burst limit, and the upgrade sheet only on
+   the real allowance limit. TESTED LOCALLY.
+8. **Admin comp grants vs Razorpay** (`51a58d3`): `compPlan` + `effectivePlan`. Webhooks,
+   cancellations and halts never override a comp, and revoking falls back to the paid tier.
+   EMULATOR VERIFIED.
+9. **Pro-limit projects fit in the cloud** (`157398a`, `e056a87`): gzip `gz1:` encoding for large
+   states and for version snapshot docs. EMULATOR VERIFIED at 6,000 elements.
 
 Persistence and data integrity:
 
-7. **Cloud-conflict resolution** (`b45b084`) + fixed version-only changes never autosaving.
-   EMULATOR + BROWSER VERIFIED.
-8. **Version snapshots out of the project document** (`61d9ec3`): a project over 1 MB that could not
-   sync now round-trips, with version union on conflict. EMULATOR VERIFIED.
-9. **Project integrity triggers** (`e15f09d`):
-   - flags client-reported counts that don't match the stored state (`integrityFlags`)
-   - garbage-collects unreferenced snapshot docs
-   - cleans up snapshots on project delete
+10. **Cloud-conflict resolution** (`b45b084`), plus version-only changes now autosave.
+    EMULATOR + BROWSER VERIFIED.
+11. **Version snapshots out of the project document** (`61d9ec3`). EMULATOR VERIFIED.
+12. **Project integrity triggers** (`e15f09d`). EMULATOR VERIFIED.
+13. **Autosave extracted into a tested controller**, plus a page-level E2E (`01c34a2`).
 
-   EMULATOR VERIFIED.
-10. **Autosave extracted into a tested controller** (`01c34a2`). It no longer re-writes an unchanged
-    project on exit. The page-level E2E runs the real EditorPage against a fake cloud.
-    TESTED LOCALLY.
+Security:
 
-Editor resilience and UX:
+14. **Admin email no longer in the client bundle.** The server decides admin access via the
+    `ADMIN_EMAILS` param (`40f96e4`). BUILD VERIFIED: no address in `dist/`.
+15. **External links: only http(s)/mailto are ever stored or opened** (`f9fe11a`). This covers
+    memory, bundles and repo sources. Also pinned the chat markdown sink with hostile-input tests.
 
-11. **Route-level code splitting** (`e1087c3`): the entry chunk went from 1,311 kB to 54 kB.
-    BUILD VERIFIED.
-12. **Per-feature error boundaries** (`049011c`): a crash in one editor area no longer takes down
-    the app, and an editor-level fallback offers export. BROWSER VERIFIED.
-13. **Narrow-screen drawers** (`662a205`): on phones the canvas is visible; the panels open as
-    drawers. Also: the E2E harness now uses the production stylesheet stack, and a repo hygiene
-    test was added. BROWSER VERIFIED.
-14. **Privacy-safe telemetry** (`9b331ac`):
-    - save_failed, save_conflict, conflict_resolved
-    - feature_crash, ai_error, plan_limit
-    - project_open, frontend_error
+Editor and app UX:
 
-    Only allowlisted numbers and enum tokens are sent. TESTED LOCALLY.
-15. **Chat and memory "stored on this device" notice** (`db08ee3`).
+16. **Route-level code splitting** (`e1087c3`), and Firebase moved off the first-paint path
+    (`dc02921`).
+17. **Per-feature error boundaries** (`049011c`). BROWSER VERIFIED.
+18. **Narrow-screen drawers** (`662a205`), the toolbar title no longer overlaps (`2471f66`), and the
+    dashboard actions wrap on phones (`2d07973`). BROWSER VERIFIED.
+19. **Privacy-safe telemetry** (`9b331ac`), plus a notice that chat and memory are stored on this
+    device only (`db08ee3`).
 
 ## Blocked
 
 **BLOCKED-EXTERNAL — deploy this session's changes, in this order:**
 
-1. `cd functions && npm ci && cd .. && firebase deploy --only functions`. This ships `aiGateway`
-   limits, `projectAuditTrigger`, `versionSnapshotGc` and the metering burst fields. It is safe
-   before the client ships: the triggers only flag, or delete snapshot docs nothing references.
-2. `npm run build && firebase deploy --only hosting,firestore:rules`, in **one** command.
-   - The new client writes `projectQuota/{uid}` and `projects/{id}/versions/*`, which the old
-     rules deny.
+1. Deploy the functions: `cd functions && npm ci && cd .. && firebase deploy --only functions`.
+   - This ships the `aiGateway` limits, `projectAuditTrigger` and `versionSnapshotGc`, the
+     comp-aware webhooks and admin grant, and `ADMIN_EMAILS`.
+   - `ADMIN_EMAILS` defaults to the current admin, and can be overridden in
+     `functions/.env.<projectId>`.
+   - Safe to ship before the client: the triggers only flag, and only delete snapshot docs that
+     nothing references.
+2. Deploy hosting and rules together: `npm run build && firebase deploy --only hosting,firestore:rules`,
+   in **one** command.
+   - The new client writes `projectQuota/{uid}` and `projects/{id}/versions/*`, which the old rules
+     deny.
    - The new rules require the quota write that old clients don't make.
-   - Old cached tabs can still open and save; they can't create projects until reloaded.
-3. Backfill the quota counters: run `cd functions && node scripts/backfill-project-quota.mjs`
-   as a dry run first, then again with `--write`. Needs `gcloud auth application-default login`
-   and `GOOGLE_CLOUD_PROJECT=flowblockss`.
+   - Old cached tabs can still open and save. They can't create projects, and can't open projects
+     stored `gz1:` (over 256 KB), until reloaded.
+3. Backfill the quota counters: `cd functions && node scripts/backfill-project-quota.mjs` (dry
+   run), then again with `--write`. Needs `gcloud auth application-default login` and
+   `GOOGLE_CLOUD_PROJECT=flowblockss`.
 4. Smoke-test production:
    - Free account: create 3 projects; the 4th opens the upgrade sheet.
    - Save a named version, reload, then restore it.
-   - Open one project in two tabs, edit both; the conflict sheet appears.
+   - Open one project in two tabs and edit both; the conflict sheet appears.
    - Send 21 AI requests in under a minute; the 21st says "try again in a minute", with no upsell.
+   - Admin: comp a paying Pro user to Max; the next renewal keeps Max.
 
-Other external blockers:
-
+**Other external blockers:**
 - GitHub App Setup URL confirmation (see `GITHUB-SESSION-HANDOFF.md`).
 - Live Razorpay webhook and `aiGateway` secret verification (audit Part 23).
-- First GitHub Actions run of the new CI jobs (needs a push).
+- The first GitHub Actions run of the new CI jobs (needs a push).
+- A Firebase web API key restriction to the production domains, in the Google Cloud console.
 
 ## Regressions Found
 
-- None introduced by this session's changes. One bug came from this session's own tooling and
-  was fixed: a cp1252 byte written by an edit script.
-- Pre-existing issues found and fixed:
+- No regressions introduced by this session's code. One tooling slip was fixed: a cp1252 byte
+  written by an edit script. `tests/repo.hygiene.test.mjs` now guards against it.
+- Pre-existing bugs found and fixed:
   - racy E2E test
   - `test-clone.mjs` failing on CRLF checkouts
   - version saves not autosaved
-  - "keep local" would have dropped cloud-only versions
-  - the E2E harness used a different stylesheet stack than production
-  - Gemini-side 429 showed an upgrade upsell
-  - redundant save on every editor exit
+  - "keep local" dropping cloud-only versions
+  - the harness stylesheet not matching production
+  - a Gemini 429 showing an upsell
+  - a redundant save on exit
+  - `analyze` being O(M·E·N)
+  - Pro limit unreachable in the cloud
+  - comp grants overwritten by webhooks
+  - admin email in the bundle
+  - `javascript:` links openable from memory
+  - dashboard overflowing at 375 px
+  - toolbar title overlap
 
 ## Technical Debt Discovered
 
 - Legacy quota counters are client-seeded until the backfill runs.
 - `test:rules` (non-isolated) assumes an emulator is already on :8080; prefer
   `test:rules:isolated`.
-- Snapshot docs are bounded only by `versionSnapshotGc` (referenced ids). A hostile client can
-  still list many versions in metadata, and `integrityFlags` doesn't cover that yet.
 
 ## Next Candidate Task
 
-Performance baseline for the core engine at 100, 500 and 1,000 nodes (brief §28), recorded here.
-Then defer Firebase off the landing page.
+Either decide the Max-plan ceiling (a product decision: document it or chunk), or move on to the
+GitHub refresh / structural-diff flow. That flow still needs the live GitHub App (see Blocked).
