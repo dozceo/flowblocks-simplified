@@ -47,10 +47,30 @@ Now:
 - Every whole-graph caller builds the index once.
 - Outputs are unchanged. The legacy parity tests still pass byte for byte.
 
+## Browser baseline
+
+`npm run bench:editor -- --prod` builds the E2E harness for production and drives it in headless
+Chrome through the CDP driver. The graph is the stress kind `branch` laid out with the smart
+layout, at a 1440×900 viewport. Measured 2026-09-29.
+
+| Graph blocks | DOM blocks at fit zoom | Ready | Pan frame (median / p95) | Drag frame (median / p95) |
+|---|---|---|---|---|
+| 100 | 100 | 1,758 ms (cold start) | 7.0 / 14.0 ms | – |
+| 500 | 356 | 790 ms | 7.0 / 27.8 ms | 27.8 / 55.6 ms |
+| 1,000 | 0 (bulk LOD canvas) | 496 ms | 7.0 / 48.7 ms | – |
+| 2,000 | 0 (bulk LOD canvas) | 705 ms | 7.0 / 76.5 ms | – |
+
+How to read this table:
+- **Headless Chrome rasterizes in software.** The largest profile bucket during a drag at 500
+  blocks is `(program)`, which is native style, layout and paint, not our JavaScript. Blocks are
+  already memoized on primitive props, and moves mutate positions in place.
+- **Real-GPU numbers will be lower.** Treat this table as a way to compare runs on the same
+  machine, not as user-facing frame times.
+- **"–" means no drag was measured.** At 1,000+ blocks at fit zoom, the stage draws on the bulk
+  LOD canvas, so there is no DOM block to drag until you zoom in. At 100 blocks the probe found no
+  block with room to move inside the viewport.
+
 ## Not measured yet
 
-These run in the browser. `tests/e2e` could time them with `performance.now()` in the harness.
-- Initial canvas render
-- Pan and zoom frame time
-- Drag at 1,000+ blocks
-- 3D initialization
+- Drag and pan on real GPU hardware (see the caveat above).
+- 3D initialization.

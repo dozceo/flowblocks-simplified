@@ -86,5 +86,5 @@ const ms = (v) => (Number.isFinite(v) ? `${v.toFixed(1)} ms` : '–');
 console.log('| Graph blocks | DOM blocks at fit zoom | Ready | Pan frame (median / p95) | Drag frame (median / p95) |');
 console.log('|---|---|---|---|---|');
 for (const r of rows) console.log(`| ${r.n} | ${r.blocks} | ${ms(r.ready)} | ${ms(r.pan.median)} / ${ms(r.pan.p95)} | ${ms(r.drag.median)} / ${ms(r.drag.p95)} |`);
-console.log(`\nHeadless Chrome (software rendering), 1440×900, stress kind "branch" + smart layout.`);
+console.log(`\nHeadless Chrome (software rendering), 1440×900, stress kind "branch" + smart layout, ${prod ? 'production build' : 'Vite dev (development React)'}.`);
 process.exit(0);
