@@ -5,6 +5,7 @@ import { canCreateProject, entitlementsFor } from '../features/entitlements.js';
 import { ProjectLimitError, createProject, deleteProject, duplicateProject, listProjects, renameProject, syncPendingProjects } from '../services/projectService.js';
 import Button from '../components/ui/Button.jsx';
 import UpgradeSheet from '../components/UpgradeSheet.jsx';
+import { preloadEditorPage } from '../app/routes.js';
 import GitHubConnectCard from '../features/github/GitHubConnectCard.jsx';
 import PasteMermaidCard from '../features/github/PasteMermaidCard.jsx';
 
@@ -153,6 +154,7 @@ export default function DashboardPage() {
     refresh();
     syncPendingProjects(user.uid).then(refresh).catch(() => {});
   }, [refresh, user.uid]);
+  useEffect(() => { preloadEditorPage(); }, []);
   useEffect(() => {
     async function online() { await syncPendingProjects(user.uid); await refresh(); }
     window.addEventListener('online', online);

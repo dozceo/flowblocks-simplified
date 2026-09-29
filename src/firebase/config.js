@@ -1,5 +1,4 @@
 import { initializeApp } from 'firebase/app';
-import { getAnalytics, isSupported } from 'firebase/analytics';
 import { getAuth, connectAuthEmulator } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
@@ -26,15 +25,15 @@ export const auth = firebaseApp ? getAuth(firebaseApp) : null;
 export const db = firebaseApp ? getFirestore(firebaseApp) : null;
 export const functions = firebaseApp ? getFunctions(firebaseApp, import.meta.env.VITE_FIREBASE_FUNCTIONS_REGION || 'us-central1') : null;
 
+// Analytics loads after first paint in its own chunk; it defines window.gtag, which the editor's
+// track() uses. Never needed for the app to work.
 export let analytics = null;
-if (firebaseApp && typeof window !== 'undefined') {
-  isSupported().then((supported) => {
-    if (supported) {
-      analytics = getAnalytics(firebaseApp);
-    }
-  }).catch(() => {
-    // Analytics unavailable or blocked by browser extensions/tracking protection
-  });
+if (firebaseApp && typeof window !== 'undefined' && firebaseConfig.measurementId) {
+  const start = () => import('firebase/analytics')
+    .then(async ({ getAnalytics, isSupported }) => { if (await isSupported()) analytics = getAnalytics(firebaseApp); })
+    .catch(() => { /* unavailable or blocked by tracking protection */ });
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(start, { timeout: 5000 });
+  else setTimeout(start, 2000);
 }
 
 if (firebaseApp && import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true') {

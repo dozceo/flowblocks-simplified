@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { Suspense, lazy, useRef } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import ProtectedRoute from '../components/ProtectedRoute.jsx';
@@ -6,19 +6,24 @@ import AdminRoute from '../components/AdminRoute.jsx';
 import { AuthProvider } from '../features/auth/AuthContext.jsx';
 import LandingPage from '../pages/LandingPage.jsx';
 import LoginPage from '../pages/LoginPage.jsx';
-import DashboardPage from '../pages/DashboardPage.jsx';
-import EditorPage from '../pages/EditorPage.jsx';
-import ShellPage from '../pages/ShellPage.jsx';
 import ToastHost from '../components/ui/Toast.jsx';
-import AdminPage from '../pages/AdminPage.jsx';
+import LaunchScreen from '../components/ui/LaunchScreen.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
-import PlansPage from '../pages/PlansPage.jsx';
-import TrialConfirmPage from '../pages/TrialConfirmPage.jsx';
-import PaymentPage from '../pages/PaymentPage.jsx';
-import PaymentProcessingPage from '../pages/PaymentProcessingPage.jsx';
-import PaymentSuccessPage from '../pages/PaymentSuccessPage.jsx';
-import BillingPage from '../pages/BillingPage.jsx';
-import BillingErrorPage from '../pages/BillingErrorPage.jsx';
+import { loadEditorPage } from './routes.js';
+
+// Route-level code splitting: first paint only pays for the landing/login shell. The editor (graph
+// engine, canvas, AI, memory) is by far the largest chunk; the dashboard preloads it when idle.
+const DashboardPage = lazy(() => import('../pages/DashboardPage.jsx'));
+const EditorPage = lazy(loadEditorPage);
+const ShellPage = lazy(() => import('../pages/ShellPage.jsx'));
+const AdminPage = lazy(() => import('../pages/AdminPage.jsx'));
+const PlansPage = lazy(() => import('../pages/PlansPage.jsx'));
+const TrialConfirmPage = lazy(() => import('../pages/TrialConfirmPage.jsx'));
+const PaymentPage = lazy(() => import('../pages/PaymentPage.jsx'));
+const PaymentProcessingPage = lazy(() => import('../pages/PaymentProcessingPage.jsx'));
+const PaymentSuccessPage = lazy(() => import('../pages/PaymentSuccessPage.jsx'));
+const BillingPage = lazy(() => import('../pages/BillingPage.jsx'));
+const BillingErrorPage = lazy(() => import('../pages/BillingErrorPage.jsx'));
 
 /** Full-bleed editor/landing routes run their own launch → content handoff (LaunchScreen), so they
  * skip the page fade. */
@@ -42,7 +47,7 @@ function RouteStage({ children }) {
 }
 
 export default function App() {
-  return <ErrorBoundary><AuthProvider><ToastHost /><BrowserRouter><RouteStage><Routes>
+  return <ErrorBoundary><AuthProvider><ToastHost /><BrowserRouter><RouteStage><Suspense fallback={<LaunchScreen label="Loading…" />}><Routes>
     <Route path="/" element={<LandingPage />} />
     <Route path="/login" element={<LoginPage />} />
     <Route path="/app" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
@@ -58,5 +63,5 @@ export default function App() {
     <Route path="/billing/error/:kind" element={<ProtectedRoute><BillingErrorPage /></ProtectedRoute>} />
     <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
     <Route path="*" element={<NotFoundPage />} />
-  </Routes></RouteStage></BrowserRouter></AuthProvider></ErrorBoundary>;
+  </Routes></Suspense></RouteStage></BrowserRouter></AuthProvider></ErrorBoundary>;
 }
