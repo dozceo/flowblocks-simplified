@@ -66,6 +66,25 @@ APP_BASE_URL=https://your-deployed-hosting-url
 4. GitHub redirects back to `/app?github=connected`. The Dashboard should show the connected
    account. Pick a repository, pick a branch, and run an analysis.
 
+## Security: who can link an installation
+
+`githubInstallCallback` receives `installation_id` as a plain query parameter, and the App's
+credentials can read any installation of the App. The CSRF `state` only proves which FlowBlocks
+user started the flow. So the callback checks two things (`installClaim.js`, unit-tested):
+
+1. It never reassigns an installation that is already linked to a different FlowBlocks account.
+2. For a new link, GitHub must report the installation as created or updated after the state was
+   minted, meaning the user just installed or re-saved it.
+
+**Still to do (needs GitHub App settings + a new secret):**
+1. Enable *Request user authorization (OAuth) during installation* in the GitHub App settings.
+2. Add `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`.
+3. In the callback, exchange the `code` GitHub appends for a user token, and require the
+   `installation_id` to appear in `GET /user/installations`.
+
+That is GitHub's own proof that the person in the browser can access the installation. It makes
+the time-window check unnecessary.
+
 ## What each endpoint does
 
 - `githubCreateInstallState` (`onCall`): mints a one-time CSRF nonce (`githubOAuthState/{state}`,

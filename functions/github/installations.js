@@ -2,6 +2,7 @@ import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import crypto from 'node:crypto';
 import { getAppOctokit, installUrl, appBaseUrl, GITHUB_APP_SECRETS } from './app.js';
+import { evaluateInstallClaim } from './installClaim.js';
 
 // Long enough to cover a slow "review permissions" GitHub screen, short enough that a stale
 // nonce is never worth guessing.
@@ -41,7 +42,7 @@ export const githubInstallCallback = onRequest({ region: 'us-central1', cors: fa
     await stateRef.delete().catch(() => {}); // one-time use regardless of outcome below
 
     if (!stateSnap.exists) { redirect('cancelled'); return; }
-    const { uid, expiresAt } = stateSnap.data();
+    const { uid, expiresAt, createdAt } = stateSnap.data();
     if (!uid || Date.now() > expiresAt) { redirect('cancelled'); return; }
     if (!installationId) { redirect('cancelled'); return; }
     if (setupAction === 'request') { redirect('pending'); return; } // org-owner approval pending
@@ -49,7 +50,18 @@ export const githubInstallCallback = onRequest({ region: 'us-central1', cors: fa
     const appOctokit = getAppOctokit();
     const { data: installation } = await appOctokit.rest.apps.getInstallation({ installation_id: Number(installationId) });
 
-    await db.collection('githubInstallations').doc(String(installationId)).set({
+    // The installation id is caller-supplied: only link one this user plausibly just installed,
+    // and never take over one already linked to another account (see installClaim.js).
+    const installRef = db.collection('githubInstallations').doc(String(installationId));
+    const existingSnap = await installRef.get();
+    const claim = evaluateInstallClaim({ uid, stateCreatedAt: createdAt || 0, installation, existing: existingSnap.exists ? existingSnap.data() : null });
+    if (!claim.ok) {
+      console.warn('githubInstallCallback refused', { uid, installationId: String(installationId), reason: claim.reason });
+      redirect(claim.reason === 'owned-by-another-account' ? 'claimed' : 'unverified');
+      return;
+    }
+
+    await installRef.set({
       uid,
       ownerType: installation.account?.type || 'User',
       ownerLogin: installation.account?.login || '',

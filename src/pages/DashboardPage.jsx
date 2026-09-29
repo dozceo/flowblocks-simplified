@@ -15,7 +15,9 @@ const GITHUB_CALLBACK_NOTICES = {
   connected: { kind: 'notice', text: 'GitHub connected.' },
   cancelled: { kind: 'notice', text: 'GitHub connection cancelled.' },
   pending: { kind: 'notice', text: 'Waiting on GitHub organization approval.' },
-  error: { kind: 'error', text: 'Could not connect GitHub. Try again.' }
+  error: { kind: 'error', text: 'Could not connect GitHub. Try again.' },
+  claimed: { kind: 'error', text: 'That GitHub installation is already connected to another FlowBlocks account. Disconnect it there first.' },
+  unverified: { kind: 'error', text: 'Couldn’t confirm that GitHub installation came from this sign-in. Start again with “Clone repo” and finish the install on GitHub.' }
 };
 
 const timeAgo = (ts) => {
