@@ -46,6 +46,12 @@ try {
   assert.ok(paintedBeforeFirebase, 'vendor-firebase is not on the first-paint path');
   step('landing paints before Firebase loads');
 
+  // The frozen legacy editor stays in the repo (test oracle) but is not part of the deployed site.
+  const legacy = await (await fetch(`${base}/legacy/flowblocks.html`)).text();
+  assert.ok(!legacy.includes('const FB = {};'), 'legacy editor must not be served from the app origin');
+  assert.ok((await (await fetch(`${base}/legacy/landingpage.html`)).text()).length > 10_000, 'the landing page still is');
+  step('legacy editor not deployed; landing page is');
+
   // Sign up.
   await page.goto(`${base}/login`);
   await until('[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Create account")');

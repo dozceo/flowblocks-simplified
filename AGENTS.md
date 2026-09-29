@@ -36,7 +36,8 @@ metered Cloud Function gateway.
   - GitHub App repo import
 - `firestore.rules`: the authority for ownership and plan limits: node/edge/version counts, and
   the `projectQuota/{uid}` project cap.
-- `public/legacy/flowblocks.html`: the frozen original single-file editor. It is the parity
+- `public/legacy/flowblocks.html`: the frozen original single-file editor. It is excluded from
+  the build and deploy (see `vite.config.js`); only `public/legacy/landingpage.html` is served. It is the parity
   oracle for `tests/core` and the stylesheet source for `scripts/build-editor-css.mjs`. **Do not
   modify it.** The root `flowblocks.html` is a standalone copy used by the legacy `test-*.mjs`
   scripts.
