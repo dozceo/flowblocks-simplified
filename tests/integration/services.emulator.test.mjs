@@ -208,7 +208,16 @@ test('a Pro-limit project (6,000 blocks + connections, ~1.25 MB) saves, loads an
   assert.equal(saved.status, 'saved');
   const renamed = await svc.renameProject((await svc.listProjects(uid, ws)).find((p) => p.id === created.id), 'Pro limit renamed');
   assert.equal(renamed.status, 'saved');
-  const final = JSON.parse((await svc.getProject(created.id, uid)).serializedState);
+  const finalProject = await svc.getProject(created.id, uid);
+  const final = JSON.parse(finalProject.serializedState);
   assert.equal(final.graph.nodes[0].label, 'Edited at the limit');
   assert.equal(final.graph.project.name, 'Pro limit renamed');
+
+  // A named version of the whole Pro-limit graph (its snapshot doc is encoded too).
+  final.versions = [{ id: 'v_limit', name: 'V1.0', auto: false, timestamp: Date.now(), snapshot: structuredClone(final.graph) }];
+  assert.equal((await svc.saveProjectRecord(finalProject, final)).status, 'saved');
+  const snap = await admin(async (db) => (await db.collection('projects').doc(created.id).collection('versions').doc('v_limit').get()).data());
+  assert.ok(snap.snapshot.startsWith('gz1:') && snap.snapshot.length < 900_000, 'snapshot stored compressed under the doc cap');
+  const withVersion = JSON.parse((await svc.getProject(created.id, uid)).serializedState);
+  assert.equal(withVersion.versions[0].snapshot.nodes.length, 3000, 'snapshot hydrates back decoded');
 });

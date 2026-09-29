@@ -56,8 +56,8 @@ test('hydrate restores exactly the original record; missing documents degrade to
   assert.equal(hydrateVersionSnapshots(legacy, new Map()), legacy, 'inline legacy records pass through untouched');
 });
 
-test('an oversized snapshot is refused with a clear error', () => {
-  const r = record();
-  r.versions[0].snapshot = { nodes: [{ label: 'x'.repeat(MAX_VERSION_SNAPSHOT_BYTES) }] };
-  assert.throws(() => planVersionStorage(r), /too large to store/);
+test('uploads carry the version name so size errors (checked after encoding) can name it', () => {
+  const plan = planVersionStorage(record());
+  assert.deepEqual(plan.uploads.map((u) => u.name), ['V1.0', 'Before AI']);
+  assert.ok(MAX_VERSION_SNAPSHOT_BYTES > 0);
 });

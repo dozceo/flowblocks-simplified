@@ -12,7 +12,7 @@
 
 export const MAX_VERSION_SNAPSHOT_BYTES = 900_000;
 
-const byteLength = (s) => new TextEncoder().encode(s).length;
+export const byteLength = (s) => new TextEncoder().encode(s).length;
 
 /** Ids whose snapshot documents exist, according to a cloud `serializedState`. */
 export function storedVersionIds(serializedState) {
@@ -35,9 +35,7 @@ export function planVersionStorage(record, alreadyStored = new Set()) {
     const { snapshot, snapshotStored, ...meta } = v;
     if (snapshot) {
       if (!alreadyStored.has(v.id)) {
-        const json = JSON.stringify(snapshot);
-        if (byteLength(json) > MAX_VERSION_SNAPSHOT_BYTES) throw new Error(`Version “${v.name || v.id}” is too large to store in the cloud. Your local copy remains available; export JSON to keep it.`);
-        uploads.push({ id: v.id, snapshot: json });
+        uploads.push({ id: v.id, name: v.name, snapshot: JSON.stringify(snapshot) }); // size is checked after encoding (projectService)
       }
       return { ...meta, snapshotStored: true };
     }

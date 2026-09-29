@@ -3,7 +3,7 @@ import { db } from '../firebase/config.js';
 import { cacheAll, cacheDelete, cacheGet, cachePut } from './localProjectCache.js';
 import { createProjectRecord, projectCounts, renameProjectRecord } from './projectState.js';
 import { entitlementsFor } from '../features/entitlements.js';
-import { hydrateVersionSnapshots, needsHydration, planVersionStorage, storedVersionIds } from './versionStorage.js';
+import { MAX_VERSION_SNAPSHOT_BYTES, byteLength, hydrateVersionSnapshots, needsHydration, planVersionStorage, storedVersionIds } from './versionStorage.js';
 import { decodeState, encodeState } from './stateCodec.js';
 
 const MAX_SERIALIZED_BYTES = 850_000;
@@ -62,10 +62,16 @@ async function planCloudWrite(record, alreadyStored) {
   const plan = planVersionStorage(clean, alreadyStored);
   const json = JSON.stringify(plan.cloudRecord);
   const serializedState = await encodeState(json);
-  if (new TextEncoder().encode(serializedState).length > MAX_SERIALIZED_BYTES) {
+  if (byteLength(serializedState) > MAX_SERIALIZED_BYTES) {
     throw new Error('This project exceeds the current cloud document size. Your local copy remains available; export JSON before making more changes.');
   }
-  return { ...plan, json, serializedState };
+  // Snapshot documents use the same encoding, so a version of a Pro-limit graph fits too.
+  const uploads = await Promise.all(plan.uploads.map(async (u) => {
+    const snapshot = await encodeState(u.snapshot);
+    if (byteLength(snapshot) > MAX_VERSION_SNAPSHOT_BYTES) throw new Error(`Version “${u.name || u.id}” is too large to store in the cloud. Your local copy remains available; export JSON to keep it.`);
+    return { id: u.id, snapshot };
+  }));
+  return { ...plan, uploads, json, serializedState };
 }
 
 const versionRef = (projectId, versionId) => doc(db, 'projects', projectId, 'versions', versionId);
@@ -78,7 +84,7 @@ function writeVersionDocs(tx, projectId, uid, plan) {
 
 async function fetchVersionSnapshots(projectId, uid) {
   const snaps = await getDocs(query(collection(db, 'projects', projectId, 'versions'), where('ownerUid', '==', uid)));
-  return new Map(snaps.docs.map((d) => [d.id, d.data().snapshot]));
+  return new Map(await Promise.all(snaps.docs.map(async (d) => [d.id, await decodeState(d.data().snapshot)])));
 }
 
 /** Loads stored version snapshots back into a cloud project's record. On failure the project is
