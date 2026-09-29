@@ -188,26 +188,72 @@ Editor and app UX:
 
 ## Blocked
 
-**⚠ DO NOT `git push` this branch until the deploy pipeline can ship the backend.**
+**BLOCKED-EXTERNAL (2026-09-29) — IAM is done; deploy now fails on region mismatch + quota:**
 
-`.github/workflows/deploy.yml` auto-deploys on every push to `migration/react-v1`. It used to
-deploy **hosting only**. The branch is now well ahead of `origin`, and its client depends on the new
-Firestore rules and functions, so a hosting-only deploy would break project creation and versioned
-saves in production.
+`main` and `migration/react-v1` are pushed to `origin` (up through `321ba96`, plus the uncommitted
+`functions/projectIntegrity.js` region fix below). Per this file's own policy (`.claude/CLAUDE.md`
+§11 — no production actions, no deploys, from an agent session), every step below needs a human
+with Owner access to actually execute; this session only diagnosed and left fixes ready.
 
-The workflow now deploys rules and functions **first**, and hosting only if that succeeds (no
-`--force`, so it never deletes a function). The hosting service account (from
-`firebase init hosting:github`) probably lacks the roles for that step, in which case the step
-fails and nothing ships (fail-safe). Before pushing, pick one:
+All Gen2 IAM bootstrap bindings are now confirmed granted (verified via
+`gcloud projects get-iam-policy flowblockss`): `iam.serviceAccounts.ActAs`, Firebase Rules Admin,
+`secretmanager.viewer`, and on the compute default SA (`109735553623-compute@developer.gserviceaccount.com`)
+`roles/run.invoker`, `roles/eventarc.eventReceiver`, `roles/pubsub.publisher`,
+`roles/artifactregistry.reader`, plus `roles/iam.serviceAccountTokenCreator` on both
+`firebase-adminsdk-fbsvc` and the Pub/Sub service agent. The `Deploy Firestore Rules and Cloud
+Functions` step now gets past IAM entirely and starts actually updating functions.
 
-- **Grant `FIREBASE_SERVICE_ACCOUNT_FLOWBLOCKSS` these roles:**
+Two new, unrelated blockers surfaced once IAM stopped being the problem:
+
+1. **Real bug, fixed in this session (uncommitted): region mismatch.** `projectAuditTrigger` and
+   `versionSnapshotGc` (`functions/projectIntegrity.js`) are Firestore-triggered (Gen2), which
+   requires the Eventarc trigger to live in the *same region as the Firestore database itself* —
+   confirmed via `gcloud firestore databases list --project=flowblockss` to be `asia-south1`, not
+   `us-central1`. The file hardcoded `REGION = 'us-central1'` for both, causing a 400 "Invalid
+   resource state" on every single deploy attempt regardless of IAM. Fixed by changing that
+   constant to `'asia-south1'`; `npm run test:functions` still passes 33/33. **Not committed** —
+   review the diff and commit/push when ready.
+2. **`Quota exceeded for total allowable CPU per project per region` (Cloud Run, `us-central1`).**
+   Seen on run `36575037401` (`main`) after several functions updated successfully
+   (`adminSetUserPlan`, `aiGateway`, `githubDisconnect`, `githubInstallCallback`, `razorpayWebhook`);
+   7 functions failed this specific way: `adminGetGeminiKeyStatus`, `adminListUsers`,
+   `adminTotpEnroll`, `githubListRepositories`, `projectAuditTrigger`, `validateCoupon`,
+   `versionSnapshotGc`. This is a genuine GCP quota limit, not a config bug — likely low because
+   this is a small/new project. Options for whoever runs the next deploy:
+   - Request a Cloud Run CPU quota increase for `us-central1` in the GCP Console (IAM & Admin →
+     Quotas → filter "Total allowable CPU per project per region").
+   - Or just retry: Gen2 deploys roll functions out with some concurrency, and old + new revisions
+     briefly coexist, so a quieter retry (and definitely not two concurrent deploys — see below)
+     may fit under the limit.
+   - Also worth checking whether any function requests more CPU/memory than it needs
+     (`functions/*.js` `onCall`/`onRequest` options), since that directly multiplies into this quota.
+3. **Both branches deploying at once caused a collision** — `migration/react-v1`'s run
+   (`36575046653`) failed with `429 Quota exceeded ... Per project mutation requests per minute per
+   region` and a wall of `409 unable to queue the operation`, racing against `main`'s concurrent run
+   against the same Firebase project and functions, compounding blocker 2. Fixed structurally:
+   `.github/workflows/deploy.yml`'s trigger is now `branches: [ main ]` only (was
+   `[ main, migration/react-v1 ]`) — pushes to `migration/react-v1` no longer auto-deploy at all, so
+   this can't recur. `migration/react-v1` still merges into `main` as usual; `main`'s push is what
+   ships.
+
+Once the region-fix commit is pushed to `main`, rerun its `Deploy to Firebase` run and inspect the
+log the same way as before (`gh run view <id> --log --job <jobId> | grep -n -iE
+"error|failed|✔|preparing"`); if quota is still hit, that's the point to request the increase
+rather than keep retrying blind.
+
+**Original hosting-only-account note (superseded by the above, kept for history):**
+
+`.github/workflows/deploy.yml` deploys rules and functions **first**, and hosting only if that
+succeeds (no `--force`, so it never deletes a function) — this fail-safe has held through every
+failed run above; production hosting has not been touched by any of them. The original
+`FIREBASE_SERVICE_ACCOUNT_FLOWBLOCKSS` (from `firebase init hosting:github`) lacked the roles below;
+a new dedicated account now carries them:
   - Firebase Rules Admin
   - Cloud Functions Admin
   - Service Account User
-  - Secret Manager Secret Accessor
+  - Secret Manager Secret Accessor (superseded — see `secretmanager.viewer` note above)
   - Artifact Registry Writer
   - Cloud Build Editor
-- **Or run steps 1–2 below by hand first**, then push.
 
 **BLOCKED-EXTERNAL — deploy this session's changes, in this order:**
 

@@ -15,7 +15,10 @@ import { logger } from 'firebase-functions';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { auditProject, referencedSnapshotIds } from './projectAudit.js';
 
-const REGION = 'us-central1';
+// Gen2 Firestore triggers must live in the same region as the Firestore database itself
+// (asia-south1 for this project, confirmed via `gcloud firestore databases list`), regardless of
+// where other (callable/HTTP) functions run — a region mismatch here fails deployment outright.
+const REGION = 'asia-south1';
 
 export const projectAuditTrigger = onDocumentWritten({ document: 'projects/{projectId}', region: REGION }, async (event) => {
   const db = getFirestore();
