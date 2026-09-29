@@ -68,6 +68,9 @@ jobs:
         run: npm run test:rules:isolated
       - name: Service Integration Tests (Auth + Firestore emulators)
         run: npm run test:integration
+      - run: npm ci --prefix functions
+      - name: Project Integrity Triggers (Functions + Firestore emulators)
+        run: npm run test:triggers
 
   e2e:
     runs-on: ubuntu-latest

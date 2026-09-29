@@ -19,3 +19,4 @@ export { adminListUsers, adminSetUserPlan } from './adminUsers.js';
 export { githubCreateInstallState, githubInstallCallback, githubDisconnect } from './github/installations.js';
 export { githubListRepositories, githubListBranches } from './github/repositories.js';
 export { githubAnalyzeRepository } from './github/import.js';
+export { projectAuditTrigger, versionSnapshotGc } from './projectIntegrity.js';

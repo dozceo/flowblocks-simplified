@@ -208,6 +208,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Project integrity findings (functions/projectIntegrity.js): client-reported counts that don't
+    // match the stored state, or projects over their plan. Admin SDK only.
+    match /integrityFlags/{projectId} {
+      allow read, write: if false;
+    }
+
     // GitHub App installation records. Written only by Cloud Functions (functions/github/*.js)
     // via the Admin SDK — githubInstallCallback on the install redirect. Doc id is GitHub's
     // installationId (not the uid), so ownership is checked on resource.data.uid like `invoices`.
