@@ -18,15 +18,17 @@ import { errorCode, track as trackEvent } from '../services/telemetry.js';
 import { download, fileBase, graphJSON } from '../features/editor/io.js';
 import { createEditorStore } from '../features/editor/state/createEditorStore.js';
 import { createGraphActions } from '../features/editor/state/graphActions.js';
+import { createAutosave } from '../features/editor/persistence/autosave.js';
 
 /** How long the launch screen's exit fade runs before it unmounts (matches --t-med + a frame). */
 const LEAVE_MS = 240;
 
+/** Toolbar save-status label per autosave status. */
+const SAVE_LABELS = { editing: 'Editing…', saving: 'Saving…', saved: 'Saved', local: 'Saved locally • sync pending', error: 'Error • local copy kept', conflict: 'Conflict • sync paused' };
+
 /**
- * The native editor page — owns the editor store directly (no iframe, no postMessage bridge).
- * Persistence keeps the exact debounce/conflict/offline state machine the iframe version used
- * (this logic never depended on the iframe); only the "what changed" signal moved from a
- * postMessage 'snapshot' event to the store's own subscription.
+ * The native editor page — owns the editor store directly (no iframe, no postMessage bridge),
+ * its autosave controller (features/editor/persistence/autosave.js) and cloud-conflict resolution.
  */
 export default function EditorPage() {
   const { projectId } = useParams();
@@ -65,26 +67,41 @@ export default function EditorPage() {
   useEffect(() => { store.setLimits({ nodeLimit: entitlements.nodeLimit, nodeEdgeLimit: entitlements.nodeEdgeLimit, versionLimit: entitlements.versionLimit }); }, [store, entitlements]);
   useEffect(() => watchAiUsage(user.uid, setAiUsage), [user.uid]);
 
+  /* ---------- autosave: store → local write-ahead cache → revision-checked cloud save.
+   * The state machine lives in persistence/autosave.js (unit-tested); this page maps its
+   * statuses to the toolbar label / banner and owns conflict resolution. ---------- */
+  const autosave = useMemo(() => createAutosave({
+    store,
+    save: saveProjectRecord,
+    cache: cachePut,
+    onStatus: (s, err) => {
+      setStatus(SAVE_LABELS[s] || s);
+      if (s === 'saved' || s === 'local') setError(null);
+      if (s === 'error') { setError(err?.message || 'Cloud save failed.'); trackEvent('save_failed', { reason: errorCode(err) }); }
+    },
+    onConflict: (kind) => { setConflict({ open: true }); trackEvent('save_conflict', { kind }); }
+  }), [store]);
+  useEffect(() => () => { autosave.dispose(); }, [autosave]);
+  useEffect(() => {
+    const online = () => autosave.online();
+    window.addEventListener('online', online);
+    return () => window.removeEventListener('online', online);
+  }, [autosave]);
+
   /* ---------- load + one-time Mermaid import handoff ---------- */
-  const projectRef = useRef(null);
-  const latestRef = useRef(null);
-  const savingRef = useRef(false);
-  const timerRef = useRef(null);
-  const stoppedRef = useRef(false);
-  const pendingRecoveryRef = useRef(null); // local graph to keep as a snapshot after "load cloud"
+  const pendingRecoveryRef = useRef(null); // local graph + versions to keep after "load cloud"
 
   useEffect(() => {
     let active = true;
-    projectRef.current = null; latestRef.current = null; stoppedRef.current = false;
-    setProject(null); setReveal('booting'); setLoadError(null);
+    autosave.detach();
+    setProject(null); setReveal('booting'); setLoadError(null); setConflict(null);
     getProject(projectId, user.uid).then((next) => {
       if (!active) return;
-      projectRef.current = next; setProject(next);
-      if (next.conflict) { stoppedRef.current = true; setStatus('Conflict • sync paused'); setConflict({ open: true }); trackEvent('save_conflict', { kind: 'on_open' }); }
-      else setStatus(next.pending ? 'Saved locally • sync pending' : 'Saved');
+      setProject(next);
+      setStatus(next.conflict ? SAVE_LABELS.conflict : next.pending ? SAVE_LABELS.local : SAVE_LABELS.saved);
     }).catch((err) => { if (active) { setError(err.message); setStatus('Error'); } });
-    return () => { active = false; clearTimeout(timerRef.current); };
-  }, [projectId, user.uid]);
+    return () => { active = false; };
+  }, [projectId, user.uid, autosave]);
 
   useEffect(() => {
     if (!project) return;
@@ -98,6 +115,9 @@ export default function EditorPage() {
     const blockingIssues = issues.filter((i) => i.level === 'error');
     if (blockingIssues.length) toast('Some parts of this project could not be read and were left as-is.', 'warn');
 
+    // Autosave starts after the load, so loading itself is never written back.
+    autosave.attach(project, { conflict: !!project.conflict });
+
     const key = `flowblocks.importMermaid.${projectId}`;
     const text = sessionStorage.getItem(key);
     if (text) { sessionStorage.removeItem(key); actions.importMermaid(text); }
@@ -105,10 +125,8 @@ export default function EditorPage() {
     const recovery = pendingRecoveryRef.current;
     pendingRecoveryRef.current = null;
     if (recovery) {
-      const merged = store.mergeVersions(recovery.versions); // versions only this device had
-      const changed = JSON.stringify(recovery.graph) !== JSON.stringify(store.getState().graph);
-      if (changed) store.addRecoverySnapshot(recovery.graph, recovery.name);
-      if (merged || changed) setTimeout(onSnapshot, 0); // persist now; the store subscription re-attaches after this effect
+      store.mergeVersions(recovery.versions); // versions only this device had
+      if (JSON.stringify(recovery.graph) !== JSON.stringify(store.getState().graph)) store.addRecoverySnapshot(recovery.graph, recovery.name);
     }
 
     requestAnimationFrame(() => requestAnimationFrame(() => setReveal((r) => (r === 'booting' ? 'leaving' : r))));
@@ -128,113 +146,37 @@ export default function EditorPage() {
     return () => clearTimeout(t);
   }, [reveal]);
 
-  /* ---------- autosave: same debounce/conflict/offline machine as before, now driven by the
-   * store's own subscription instead of a postMessage 'snapshot' event ---------- */
-  const flush = useCallback(async () => {
-    if (savingRef.current || stoppedRef.current || !latestRef.current || !projectRef.current) return;
-    savingRef.current = true;
-    const record = latestRef.current;
-    setStatus('Saving…');
-    const result = await saveProjectRecord(projectRef.current, record).catch((err) => ({ status: 'local', error: err, project: projectRef.current }));
-    projectRef.current = result.project;
-    savingRef.current = false;
-    if (result.status === 'conflict') { stoppedRef.current = true; setStatus('Conflict • sync paused'); setConflict({ open: true }); trackEvent('save_conflict', { kind: 'on_save' }); return; }
-    if (result.status === 'local') { setStatus('Saved locally • sync pending'); setError(null); }
-    else if (result.status === 'error') { setStatus('Error • local copy kept'); setError(result.error?.message || 'Cloud save failed.'); trackEvent('save_failed', { reason: errorCode(result.error) }); }
-    else { setStatus('Saved'); setError(null); }
-    if (latestRef.current !== record && !stoppedRef.current) {
-      const newer = latestRef.current;
-      await cachePut({ ...projectRef.current, name: newer.graph.project.name, serializedState: JSON.stringify(newer), updatedAtMs: Date.now(), pending: true });
-      clearTimeout(timerRef.current); timerRef.current = setTimeout(flush, 800);
-    }
-  }, []);
-
-  // Two debounce stages, matching what the iframe bridge already did: ~400ms after the graph
-  // settles → compute the record and cache it locally ("Saving…"); ~800ms after that → the actual
-  // cloud write (flush, below). `rev` (not `positionsRev`) gates this so a 60fps drag never
-  // serializes the whole graph on every pointermove — only real commits do.
-  const onSnapshot = useCallback(async () => {
-    if (stoppedRef.current || !projectRef.current) return;
-    const record = store.record();
-    const serializedState = JSON.stringify(record);
-    if (serializedState === projectRef.current.serializedState) { setStatus('Saved'); return; }
-    latestRef.current = record;
-    setStatus('Saving…');
-    await cachePut({ ...projectRef.current, name: record.graph.project.name, serializedState, updatedAtMs: Date.now(), pending: true });
-    clearTimeout(timerRef.current); timerRef.current = setTimeout(flush, 800);
-  }, [store, flush]);
-
-  const snapshotTimerRef = useRef(null);
-  // `rev` covers graph/view changes; `versions` covers saving a version or a recovery snapshot,
-  // which don't bump `rev` (so an in-flight layout isn't aborted) but must still be persisted.
-  const lastSeenRef = useRef({ rev: -1, versions: null });
-  useEffect(() => {
-    if (!project) return undefined;
-    return store.subscribe((s) => {
-      if (s.rev === lastSeenRef.current.rev && s.versions === lastSeenRef.current.versions) return;
-      lastSeenRef.current = { rev: s.rev, versions: s.versions };
-      if (!s.dirty || stoppedRef.current || !projectRef.current) return;
-      setStatus('Editing…');
-      clearTimeout(snapshotTimerRef.current);
-      snapshotTimerRef.current = setTimeout(onSnapshot, 400);
-    });
-  }, [project, store, onSnapshot]);
-  useEffect(() => () => clearTimeout(snapshotTimerRef.current), []);
-
-  useEffect(() => {
-    function online() { if (latestRef.current && !stoppedRef.current) { clearTimeout(timerRef.current); timerRef.current = setTimeout(flush, 0); } }
-    window.addEventListener('online', online);
-    return () => window.removeEventListener('online', online);
-  }, [flush]);
-
-  useEffect(() => () => {
-    clearTimeout(timerRef.current);
-    if (latestRef.current && projectRef.current && !stoppedRef.current) saveProjectRecord(projectRef.current, latestRef.current).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    if (project?.pending && !project.conflict) {
-      latestRef.current = JSON.parse(project.serializedState);
-      clearTimeout(timerRef.current); timerRef.current = setTimeout(flush, 1000);
-    }
-  }, [project, flush]);
-
   /* ---------- cloud conflict resolution: pick a side, keep the other as a recovery snapshot ---------- */
   const loadCloudCopy = useCallback(() => getCloudProject(projectId, user.uid), [projectId, user.uid]);
-  const resumeSync = () => { stoppedRef.current = false; setConflict(null); setError(null); };
   const keepLocal = useCallback(async (cloud) => {
     let cloudRecord = null;
     try { cloudRecord = JSON.parse(cloud.serializedState); } catch { /* unreadable cloud copy: nothing to keep */ }
     store.mergeVersions(cloudRecord?.versions); // versions saved on the other device survive too
     if (cloudRecord?.graph && JSON.stringify(cloudRecord.graph) !== JSON.stringify(store.getState().graph)) store.addRecoverySnapshot(cloudRecord.graph, recoveryName('cloud'));
-    // Rebase onto the cloud revision: the save transaction still refuses if it moves again meanwhile.
-    projectRef.current = { ...projectRef.current, revision: cloud.revision, pendingCreate: false, conflict: false };
-    latestRef.current = store.record();
-    resumeSync();
+    setConflict(null); setError(null);
     trackEvent('conflict_resolved', { choice: 'keep_local' });
-    clearTimeout(timerRef.current);
-    await flush();
-  }, [store, flush]);
+    // Rebase onto the reviewed cloud revision: the save transaction still refuses if it moved again.
+    await autosave.rebase({ revision: cloud.revision, pendingCreate: false, conflict: false });
+  }, [store, autosave]);
   const loadCloud = useCallback(async (cloud) => {
     pendingRecoveryRef.current = { graph: store.getState().graph, versions: store.getState().versions, name: recoveryName('local') };
+    autosave.detach();
     await cachePut(cloud);
-    projectRef.current = cloud; latestRef.current = null;
-    clearTimeout(timerRef.current);
-    resumeSync(); setStatus('Saved');
+    setConflict(null); setError(null); setStatus(SAVE_LABELS.saved);
     trackEvent('conflict_resolved', { choice: 'load_cloud' });
-    setProject(cloud);
-  }, [store]);
+    setProject(cloud); // reloads the store, re-attaches autosave, then adds the recovery snapshot
+  }, [store, autosave]);
   const saveAsNew = useCallback(async () => {
     const record = store.record();
     try {
       const created = await createProject(user.uid, profile?.personalWorkspaceId || `personal_${user.uid}`, `${record.graph.project.name} (recovered)`, record);
-      stoppedRef.current = true; latestRef.current = null;
+      autosave.pause();
       await cacheDelete(projectId); // the stale pending copy of the deleted project
       setConflict(null);
       trackEvent('conflict_resolved', { choice: 'save_as_new' });
       navigate(`/app/${encodeURIComponent(created.id)}`, { replace: true });
     } catch (err) { toast(err.message || 'Could not create the project.', 'error'); }
-  }, [store, user.uid, profile?.personalWorkspaceId, projectId, navigate]);
+  }, [store, autosave, user.uid, profile?.personalWorkspaceId, projectId, navigate]);
   const exportLocal = useCallback(() => {
     const s = store.getState();
     download(`${fileBase(s.graph)}.flowblocks.json`, new Blob([graphJSON(s)], { type: 'application/json' }));
