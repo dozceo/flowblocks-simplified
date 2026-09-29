@@ -160,3 +160,15 @@ version carries `snapshotStored: true`, and its `snapshot` lives at
 - A version marked `snapshotStored` without an inline snapshot (for example, a rename from the
   dashboard list) keeps its stored document. Only versions that have been removed from `versions[]`
   get their document deleted.
+
+### Cloud encoding of `serializedState`
+
+- States over 256 KB are stored gzip-compressed as `gz1:<base64>`. Smaller ones stay plain JSON.
+  The code is `src/services/stateCodec.js`, mirrored for Cloud Functions in
+  `functions/stateCodec.js`.
+- Without compression, Pro's advertised 6,000 blocks and connections (about 1.25 MB of JSON) could
+  not fit the 1 MiB document. Compression makes it about 10× smaller.
+- Every reader decodes: `projectService`'s `fromCloud`, and `functions/projectAudit.js`. The local
+  cache, the editor store and exports always hold plain JSON.
+- Clients from before this change can't read a `gz1:` state. Only projects over 256 KB are
+  affected, and old tabs pick up the new bundle on reload.

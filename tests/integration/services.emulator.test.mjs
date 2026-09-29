@@ -180,3 +180,35 @@ test('legacy projects with inline snapshots load as-is and migrate on their next
   const reopened = JSON.parse((await svc.getProject(id, uid)).serializedState);
   assert.equal(reopened.versions[0].snapshot.nodes[0].label, 'then', 'and hydrates back');
 });
+
+test('a Pro-limit project (6,000 blocks + connections, ~1.25 MB) saves, loads and renames through the gzip codec', async () => {
+  const { uid, ws } = await freshUser('pro');
+  const { generateStress } = await server.ssrLoadModule('/src/core/graph/index.js');
+  const graph = generateStress('branch', 3000, { varied: true });
+  graph.project = { name: 'Pro limit' };
+  const record = { name: 'Pro limit', graph, versions: [], headVersionId: null, viewports: {} };
+  assert.equal(graph.nodes.length + graph.edges.length, 6000);
+  assert.ok(JSON.stringify(record).length > 1_000_000, 'past the old plain-JSON ceiling');
+
+  const created = await svc.createProject(uid, ws, 'Pro limit', record);
+  assert.equal(created.pending, false, 'saved to the cloud (used to throw "exceeds the current cloud document size")');
+  const raw = await admin(async (db) => (await db.collection('projects').doc(created.id).get()).data());
+  assert.ok(raw.serializedState.startsWith('gz1:'), 'stored compressed');
+  assert.ok(raw.serializedState.length < 300_000, `stored size ${raw.serializedState.length}`);
+  assert.equal(raw.nodeEdgeCount, 6000);
+
+  const opened = await svc.getProject(created.id, uid);
+  assert.equal(JSON.parse(opened.serializedState).graph.nodes.length, 3000, 'decoded transparently');
+  const listed = (await svc.listProjects(uid, ws)).find((p) => p.id === created.id);
+  assert.equal(JSON.parse(listed.serializedState).graph.edges.length, 3000, 'dashboard list decodes too');
+
+  const edited = JSON.parse(opened.serializedState);
+  edited.graph.nodes[0].label = 'Edited at the limit';
+  const saved = await svc.saveProjectRecord(opened, edited);
+  assert.equal(saved.status, 'saved');
+  const renamed = await svc.renameProject((await svc.listProjects(uid, ws)).find((p) => p.id === created.id), 'Pro limit renamed');
+  assert.equal(renamed.status, 'saved');
+  const final = JSON.parse((await svc.getProject(created.id, uid)).serializedState);
+  assert.equal(final.graph.nodes[0].label, 'Edited at the limit');
+  assert.equal(final.graph.project.name, 'Pro limit renamed');
+});

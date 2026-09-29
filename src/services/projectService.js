@@ -4,6 +4,7 @@ import { cacheAll, cacheDelete, cacheGet, cachePut } from './localProjectCache.j
 import { createProjectRecord, projectCounts, renameProjectRecord } from './projectState.js';
 import { entitlementsFor } from '../features/entitlements.js';
 import { hydrateVersionSnapshots, needsHydration, planVersionStorage, storedVersionIds } from './versionStorage.js';
+import { decodeState, encodeState } from './stateCodec.js';
 
 const MAX_SERIALIZED_BYTES = 850_000;
 
@@ -52,17 +53,19 @@ function serialize(record) {
   return JSON.stringify(clean);
 }
 
-/** What the cloud project document stores (version snapshots stripped out) plus the snapshot
- * documents to write/delete, given the snapshot ids this project already has in the cloud. */
-function planCloudWrite(record, alreadyStored) {
+/** What the cloud project document stores — version snapshots stripped out (versionStorage.js),
+ * then gzip-encoded when large (stateCodec.js) — plus the snapshot documents to write/delete, given
+ * the snapshot ids this project already has in the cloud. `json` is the unencoded cloud state. */
+async function planCloudWrite(record, alreadyStored) {
   const clean = structuredClone(record);
   delete clean._skipVersionBlobs;
   const plan = planVersionStorage(clean, alreadyStored);
-  const serializedState = JSON.stringify(plan.cloudRecord);
+  const json = JSON.stringify(plan.cloudRecord);
+  const serializedState = await encodeState(json);
   if (new TextEncoder().encode(serializedState).length > MAX_SERIALIZED_BYTES) {
     throw new Error('This project exceeds the current cloud document size. Your local copy remains available; export JSON before making more changes.');
   }
-  return { ...plan, serializedState };
+  return { ...plan, json, serializedState };
 }
 
 const versionRef = (projectId, versionId) => doc(db, 'projects', projectId, 'versions', versionId);
@@ -94,6 +97,14 @@ function normalize(id, data) {
   return { id, ...data, revision: data.revision || 0, pending: false, pendingCreate: false, pendingDelete: false, updatedAtMs: data.updatedAtMs || data.updatedAt?.toMillis?.() || Date.now() };
 }
 
+/** A cloud project document as the rest of the app sees it: normalized, serializedState as plain
+ * JSON. An undecodable state is passed through (the editor then reports it as unreadable). */
+async function fromCloud(id, data) {
+  const project = normalize(id, data);
+  try { return { ...project, serializedState: await decodeState(project.serializedState) }; }
+  catch { return project; }
+}
+
 function isNetworkError(error) {
   return ['unavailable', 'deadline-exceeded', 'failed-precondition'].includes(error?.code);
 }
@@ -104,7 +115,7 @@ export async function listProjects(uid, workspaceId) {
   let online = true;
   try {
     const snapshots = await getDocs(query(collection(db, 'projects'), where('workspaceId', '==', workspaceId)));
-    remote = snapshots.docs.map((snapshot) => normalize(snapshot.id, snapshot.data()));
+    remote = await Promise.all(snapshots.docs.map((snapshot) => fromCloud(snapshot.id, snapshot.data())));
   } catch (error) {
     if (!isNetworkError(error)) throw error;
     online = false;
@@ -125,7 +136,7 @@ export async function getProject(id, uid) {
   try {
     const snapshot = await getDocFromServer(doc(db, 'projects', id));
     if (snapshot.exists()) {
-      remote = normalize(snapshot.id, snapshot.data());
+      remote = await fromCloud(snapshot.id, snapshot.data());
       if (remote.ownerUid !== uid) throw new Error('Project access denied.');
     }
   } catch (error) { if (!cached || !isNetworkError(error)) throw error; online = false; }
@@ -144,7 +155,7 @@ export async function getProject(id, uid) {
 export async function getCloudProject(id, uid) {
   const snapshot = await getDocFromServer(doc(db, 'projects', id));
   if (!snapshot.exists()) return null;
-  const remote = normalize(snapshot.id, snapshot.data());
+  const remote = await fromCloud(snapshot.id, snapshot.data());
   if (remote.ownerUid !== uid) throw new Error('Project access denied.');
   return hydrate(remote);
 }
@@ -158,7 +169,7 @@ export async function createProject(uid, workspaceId, name = 'Untitled system', 
   record.updatedAt = record.graph.project.updatedAt;
   for (const version of record.versions || []) if (version.snapshot?.project) version.snapshot.project.id = ref.id;
   const serializedState = serialize(record);
-  const plan = planCloudWrite(record, new Set()); // size errors surface before anything is cached
+  const plan = await planCloudWrite(record, new Set()); // size errors surface before anything is cached
   const now = Date.now();
   const local = { id: ref.id, ownerUid: uid, workspaceId, name, serializedState, revision: 0, updatedAtMs: now, pending: true, pendingCreate: true };
   await cachePut(local);
@@ -192,9 +203,11 @@ export async function saveProjectRecord(project, record) {
     const nextRevision = await runTransaction(db, async (tx) => {
       const snapshot = await tx.get(ref);
       if (!snapshot.exists() || snapshot.data().ownerUid !== project.ownerUid) throw new ProjectConflictError();
-      const plan = planCloudWrite(record, storedVersionIds(snapshot.data().serializedState));
+      const cloudJson = await decodeState(snapshot.data().serializedState);
+      const plan = await planCloudWrite(record, storedVersionIds(cloudJson));
       if (snapshot.data().revision !== project.revision) {
-        if (snapshot.data().serializedState === plan.serializedState) return snapshot.data().revision;
+        // Our own earlier write that we never heard back about: same content, not a conflict.
+        if (cloudJson === plan.json) return snapshot.data().revision;
         throw new ProjectConflictError();
       }
       tx.update(ref, { name, serializedState: plan.serializedState, revision: project.revision + 1, updatedAt: serverTimestamp(), updatedAtMs: now, ...projectCounts(record) });
@@ -223,7 +236,7 @@ export async function syncPendingProject(project) {
       const commitSlot = await reserveProjectSlot(tx, project.ownerUid, project.id);
       commitSlot();
       const record = JSON.parse(project.serializedState);
-      const plan = planCloudWrite(record, new Set());
+      const plan = await planCloudWrite(record, new Set());
       tx.set(ref, { ownerUid: project.ownerUid, workspaceId: project.workspaceId, name: project.name,
         serializedState: plan.serializedState, revision: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedAtMs: project.updatedAtMs,
         ...projectCounts(record) });

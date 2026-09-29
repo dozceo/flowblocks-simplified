@@ -44,3 +44,12 @@ test('referencedSnapshotIds only lists stored snapshots, and is null (never dele
   assert.deepEqual([...referencedSnapshotIds(state(0, 0, [{ id: 'a', snapshotStored: true }, { id: 'b' }]))], ['a']);
   assert.equal(referencedSnapshotIds('{'), null);
 });
+
+test('audits gzip-encoded (gz1:) states the same as plain JSON', async () => {
+  const { gzipSync } = await import('node:zlib');
+  const plain = state(120, 0, [{ id: 'k', snapshotStored: true }]);
+  const encoded = `gz1:${gzipSync(plain).toString('base64')}`;
+  assert.deepEqual(actualCounts(encoded), actualCounts(plain));
+  assert.equal(auditProject(doc(encoded, { nodeCount: 5, nodeEdgeCount: 5, versionCount: 0 }), 'free').actual.nodeCount, 120);
+  assert.deepEqual([...referencedSnapshotIds(encoded)], ['k']);
+});

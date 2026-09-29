@@ -9,11 +9,14 @@
  *   2. snapshot documents under projects/{id}/versions that the project doesn't reference.
  */
 import { FREE_LIMITS, PLAN_DEFS } from './plans.js';
+import { decodeStateSync } from './stateCodec.js';
+
+const parseState = (stored) => JSON.parse(decodeStateSync(stored)); // plain JSON or gz1:
 
 /** The counts the client should have reported, computed from the stored state. */
 export function actualCounts(serializedState) {
   let record;
-  try { record = JSON.parse(serializedState); } catch { return null; }
+  try { record = parseState(serializedState); } catch { return null; }
   const nodes = record?.graph?.nodes || [];
   const edges = record?.graph?.edges || [];
   const versions = Array.isArray(record?.versions) ? record.versions : [];
@@ -40,7 +43,7 @@ export function auditProject(data, plan = 'free') {
 /** Snapshot ids the project references as stored (so their documents must be kept). */
 export function referencedSnapshotIds(serializedState) {
   try {
-    const versions = JSON.parse(serializedState)?.versions;
+    const versions = parseState(serializedState)?.versions;
     return new Set(Array.isArray(versions) ? versions.filter((v) => v && v.snapshotStored).map((v) => v.id) : []);
   } catch { return null; } // unknown: never delete on a parse failure
 }
