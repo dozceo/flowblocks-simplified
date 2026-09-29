@@ -1,6 +1,7 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { reserveAiRequest, releaseAiRequest } from './metering.js';
+import { AiRequestError, validateAiRequest } from './aiRequest.js';
 
 /**
  * Managed AI gateway: the only place FlowBlocks talks to Gemini. The model key lives solely in
@@ -18,14 +19,12 @@ function getSecret(secret, envKey) {
   return process.env[envKey] || '';
 }
 
+/** `req` is already normalized by validateAiRequest (roles, sizes, temperature). */
 function buildBody({ system, prompt, json, temperature, history }) {
-  const contents = [];
-  if (Array.isArray(history) && history.length) {
-    for (const msg of history.slice(-6)) contents.push({ role: msg.role, parts: [{ text: String(msg.text || '') }] });
-  }
-  contents.push({ role: 'user', parts: [{ text: String(prompt || '') }] });
-  const body = { contents, generationConfig: { temperature: temperature ?? 0.3 } };
-  if (system) body.systemInstruction = { parts: [{ text: String(system) }] };
+  const contents = history.map((msg) => ({ role: msg.role, parts: [{ text: msg.text }] }));
+  contents.push({ role: 'user', parts: [{ text: prompt }] });
+  const body = { contents, generationConfig: { temperature } };
+  if (system) body.systemInstruction = { parts: [{ text: system }] };
   if (json) body.generationConfig.responseMimeType = 'application/json';
   return body;
 }
@@ -41,10 +40,16 @@ export const aiGateway = onCall({
 }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required to use AI.');
   const uid = request.auth.uid;
-  const { prompt } = request.data || {};
-  if (!prompt || typeof prompt !== 'string') throw new HttpsError('invalid-argument', 'A prompt is required.');
+  let req;
+  try { req = validateAiRequest(request.data); }
+  catch (err) { if (err instanceof AiRequestError) throw new HttpsError(err.code, err.message, err.details); throw err; }
 
   const reservation = await reserveAiRequest(uid);
+  if (!reservation.accepted && reservation.reason === 'burst') {
+    throw new HttpsError('resource-exhausted', 'Too many AI requests in a short time. Try again in a minute.', {
+      code: 'AI_RATE_LIMITED', retryAfterMs: reservation.retryAfterMs
+    });
+  }
   if (!reservation.accepted) {
     throw new HttpsError('resource-exhausted', 'AI request allowance for this billing period is used up.', {
       code: 'AI_LIMIT_REACHED', limit: reservation.limit, periodEnd: reservation.periodEnd
@@ -60,7 +65,7 @@ export const aiGateway = onCall({
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(buildBody(request.data)) }
+      { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(buildBody(req)) }
     );
     if (!res.ok) {
       let detail = ''; try { const j = await res.json(); detail = j.error?.message || ''; } catch (_) { /* no body */ }

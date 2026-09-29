@@ -57,7 +57,9 @@ export async function generate({ system, prompt, json, temperature, history, sig
     });
     return data.text;
   } catch (err) {
-    if (err?.code === 'functions/resource-exhausted') { const e = new Error(err.message || 'AI request allowance is used up.'); e.code = 'LIMIT'; e.details = err.details; throw e; }
+    // Only the plan allowance is an upgrade moment; burst limits and model-side 429s just mean "wait".
+    if (err?.code === 'functions/resource-exhausted') { const e = new Error(err.message || 'AI request allowance is used up.'); e.code = err.details?.code === 'AI_LIMIT_REACHED' ? 'LIMIT' : 'RATE'; e.details = err.details; throw e; }
+    if (err?.code === 'functions/invalid-argument' && err.details?.code === 'AI_REQUEST_TOO_LARGE') { const e = new Error(err.message); e.code = 'TOO_LARGE'; throw e; }
     if (err?.code === 'functions/unauthenticated') { const e = new Error('Sign in required to use AI.'); e.code = 'AUTH'; throw e; }
     throw new Error(err?.message || 'Could not reach the AI service.');
   }

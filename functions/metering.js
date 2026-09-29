@@ -1,6 +1,7 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { aiLimitFor } from './plans.js';
+import { burstCheck } from './aiRequest.js';
 
 function currentCalendarMonthUTC(now) {
   const d = new Date(now);
@@ -34,10 +35,13 @@ export async function reserveAiRequest(uid) {
     const usage = usageSnap.exists ? usageSnap.data() : null;
     const count = usage && usage.periodStart === periodStart ? usage.count : 0;
 
+    // Burst guard first: it applies to every plan, including Max's unlimited allowance.
+    const burst = burstCheck(usage, now);
+    if (!burst.accepted) return { accepted: false, reason: 'burst', retryAfterMs: burst.retryAfterMs, limit, periodEnd };
     if (limit != null && count >= limit) {
-      return { accepted: false, remaining: 0, limit, periodEnd };
+      return { accepted: false, reason: 'limit', remaining: 0, limit, periodEnd };
     }
-    tx.set(usageRef, { periodStart, periodEnd, count: count + 1, updatedAt: now });
+    tx.set(usageRef, { periodStart, periodEnd, count: count + 1, updatedAt: now, ...burst.fields });
     return { accepted: true, remaining: limit == null ? null : limit - (count + 1), limit, periodEnd };
   });
 }
