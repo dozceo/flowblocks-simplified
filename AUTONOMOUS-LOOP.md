@@ -11,38 +11,36 @@ Status vocabulary:
 
 ## Current Goal
 
-1. Close the dependability holes in systems already advertised: entitlements, persistence, CI and
-   billing UX.
-2. Keep hardening the native React editor that replaced the iframe: resilience, responsiveness,
-   observability and performance.
+1. Keep hardening the native React editor: undo exactness, canvas interactions, resilience.
+2. Close remaining dependability / deploy blockers (rules+functions before hosting).
 
-## System Health (last run: 2026-09-29)
+## System Health (last run: 2026-09-29 — this session)
 
 | Check | Command | Result |
 |---|---|---|
-| Graph core parity + store + conflict + version storage + autosave + codec + security | `npm run test:core` | 59/59 pass |
-| Client regression + plan drift + repo hygiene + telemetry | `npm run test:client` | 9/9 pass |
-| Functions (GitHub analyzer + install claims, AI limits, project audit, plans) | `npm run test:functions` | 33/33 pass |
-| Firestore rules (emulator) | `npm run test:rules:isolated` | 10/10 pass |
-| Service ↔ rules integration (Auth + Firestore emulators) | `npm run test:integration` | 8/8 pass |
-| Integrity triggers (Functions + Firestore emulators) | `npm run test:triggers` | 4/4 checks pass |
-| Comp grants vs billing events (Firestore emulator) | `npm run test:billing` | 5/5 checks pass |
-| Admin 2FA attempts (Firestore emulator) | `npm run test:admin` | 4/4 checks pass |
-| Whole app: production build + emulators + Chrome | `npm run test:app` | 9/9 checks pass |
-| Browser E2E: editor shell, sheets, boundaries, real EditorPage | `npm run test:e2e` | 27/27 pass |
+| Graph core parity + store + undo order + Mermaid invariants + codec | `npm run test:core` | 70/70 pass |
 | Production build | `npm run build` | passes |
+| Editor shell E2E | `node --test tests/e2e/editor.e2e.test.mjs` | 16/16 pass |
+| EditorPage E2E (fake cloud) | `node --test tests/e2e/page.e2e.test.mjs` | 6/6 pass |
 
-Build chunks:
+## CURRENT STATE / EDITOR STATUS
 
-| Chunk | Size |
-|---|---|
-| Entry (preloads only vendor-react) | 54 kB |
-| vendor-react | 261 kB |
-| vendor-firebase (after first paint) | 617 kB |
-| Editor (lazy) | 357 kB |
+Native React editor is the product. Migration is complete. No iframe / LegacyFrame work.
 
-Performance baselines are in `docs/PERFORMANCE.md`. Commands: `npm run bench:core` and
-`npm run bench:editor -- --prod`.
+**Editor load (Mission 1):** Investigated `Failed to fetch dynamically imported module: …/EditorPage.jsx`.
+Not a source regression. Evidence: `npm run build` emits `EditorPage-*.js`; Vite transform of
+`/src/pages/EditorPage.jsx` and the full client graph returns 200; `ssrLoadModule` yields the
+default export; harness + page E2E render `EditorShell` with blocks. Root cause observed on this
+machine: **two Vite processes both listening on port 5175** plus a cold/corrupt `node_modules/.vite`
+dep cache, which surfaces in Chrome as a failed dynamic import. Recovery: kill duplicate Vite
+listeners, clear `node_modules/.vite`, restart a single `npx vite`. No application code change;
+no Mission-1 fix commit (nothing to commit).
+
+**Nested modules (Mission 2):** Already fixed on this branch at `7b7d3b1`
+(`src/core/graph/mermaid/reconcile.js`, PRODUCT-PARITY #5, `mermaidInvariants` + parity harness).
+Verified this session: AI Gateway → Provider pool parent survives serialize→parse→reconcile.
+
+**Undo order (Mission 3):** Fixed this session — see Completed.
 
 ## High Priority Queue
 
@@ -72,6 +70,17 @@ Performance baselines are in `docs/PERFORMANCE.md`. Commands: `npm run bench:cor
   never modified; the standalone offline app inherits the slowness.
 
 ## Completed This Session
+
+Editor recovery and correctness (2026-09-29 Cursor handoff):
+
+1. **EditorPage dynamic import** — investigated; environmental (duplicate Vite on :5175 + stale
+   `.vite` cache), not an import-graph / Node-polyfill / codec regression. Build + E2E green after
+   single Vite restart. No code commit.
+2. **Nested module Mermaid reconcile** — already on branch (`7b7d3b1`); re-verified Provider pool
+   keeps `parent` = AI Gateway module id after GraphIR → Mermaid → reconcile.
+3. **Undo restores delete order** — legacy `ndel`/`edel` invert appended at array end; Ctrl+Z after
+   deleting the first edge left it last. `changeRecord` now stores index; `applyDeltaOps` splices
+   back (intentional difference #6). Tests: `tests/core/undoOrder.test.mjs`; parity harness updated.
 
 Checkpoint, CI and developer experience:
 
@@ -230,7 +239,15 @@ fails and nothing ships (fail-safe). Before pushing, pick one:
 - `test:rules` (non-isolated) assumes an emulator is already on :8080; prefer
   `test:rules:isolated`.
 
-## Next Candidate Task
+## Next Exact Task
+
+Fix Mermaid round-trip duplicate node ids found by the parked fuzz harness
+(`tests/core/fuzz.test.mjs.wip`): after some edit sequences, `serialize → importMermaid/reconcile`
+produces `duplicate node id` validation errors. Promote that fuzz to a tracked `*.test.mjs` once
+green, or pick the next user-visible canvas defect (port targeting, zoom-toward-cursor, reconnect)
+with a regression test.
+
+## Next Candidate Task (external / product)
 
 Either decide the Max-plan ceiling (a product decision: document it or chunk), or move on to the
 GitHub refresh / structural-diff flow. That flow still needs the live GitHub App (see Blocked).

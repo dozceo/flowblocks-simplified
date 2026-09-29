@@ -35,7 +35,9 @@ FB.changeRecord = (before, after) => {
       if (o.description !== n.description || o.owner !== n.owner || JSON.stringify(o.tags || []) !== JSON.stringify(n.tags || [])) kinds.add('labels');
     }
   }
-  for (const n of before.nodes) if (!B.nodes.has(n.id)) { ops.push({ t: 'ndel', n: FB.clone(n) }); kinds.add('structure'); }
+  // Record original indices so undo can splice deletes back in place (legacy pushed them at the
+  // end — intentional difference #6). Indices are from `before`; invert applies low→high.
+  before.nodes.forEach((n, i) => { if (!B.nodes.has(n.id)) { ops.push({ t: 'ndel', n: FB.clone(n), i }); kinds.add('structure'); } });
   const edgeKeys = ['source', 'target', 'label', 'relationshipType', 'description', 'stroke', 'head', 'bidir', 'arrowStyle', 'colorOverride'];
   for (const e of after.edges) {
     const o = A.edges.get(e.id);
@@ -45,7 +47,7 @@ FB.changeRecord = (before, after) => {
       kinds.add('connections');
     }
   }
-  for (const e of before.edges) if (!B.edges.has(e.id)) { ops.push({ t: 'edel', e: FB.clone(e) }); kinds.add('connections'); }
+  before.edges.forEach((e, i) => { if (!B.edges.has(e.id)) { ops.push({ t: 'edel', e: FB.clone(e), i }); kinds.add('connections'); } });
   if (JSON.stringify(before.groups || []) !== JSON.stringify(after.groups || [])) {
     ops.push({ t: 'groups', from: FB.clone(before.groups || []), to: FB.clone(after.groups || []) });
     kinds.add('hierarchy');
@@ -72,8 +74,24 @@ FB.changeRecord = (before, after) => {
   }
   return { kinds: [...kinds], ops };
 };
+/** Insert `item` at original index `i` when known; otherwise append (legacy / old ops). */
+const insertAt = (arr, item, i) => {
+  if (typeof i === 'number') arr.splice(Math.min(i, arr.length), 0, item);
+  else arr.push(item);
+};
+
 FB.applyDeltaOps = (g, ops, invert) => {
-  const list = invert ? ops.slice().reverse() : ops;
+  // On invert, restore indexed deletes low→high so splice positions stay valid; other ops keep
+  // the usual reverse order after those restores.
+  let list;
+  if (!invert) list = ops;
+  else if (ops.some((op) => (op.t === 'ndel' || op.t === 'edel') && typeof op.i === 'number')) {
+    const rev = ops.slice().reverse();
+    const ndels = rev.filter((op) => op.t === 'ndel').sort((a, b) => (a.i ?? 0) - (b.i ?? 0));
+    const edels = rev.filter((op) => op.t === 'edel').sort((a, b) => (a.i ?? 0) - (b.i ?? 0));
+    const rest = rev.filter((op) => op.t !== 'ndel' && op.t !== 'edel');
+    list = [...ndels, ...edels, ...rest];
+  } else list = ops.slice().reverse();
   const nodeBy = new Map(g.nodes.map((n) => [n.id, n]));
   const edgeBy = new Map(g.edges.map((e) => [e.id, e]));
   const replaceArr = (key, val) => { g[key] = FB.clone(val); };
@@ -87,7 +105,7 @@ FB.applyDeltaOps = (g, ops, invert) => {
       if (invert) { g.nodes = g.nodes.filter((n) => n.id !== op.n.id); nodeBy.delete(op.n.id); }
       else { const n = FB.clone(op.n); g.nodes.push(n); nodeBy.set(n.id, n); }
     } else if (op.t === 'ndel') {
-      if (invert) { const n = FB.clone(op.n); g.nodes.push(n); nodeBy.set(n.id, n); }
+      if (invert) { const n = FB.clone(op.n); insertAt(g.nodes, n, op.i); nodeBy.set(n.id, n); }
       else { g.nodes = g.nodes.filter((n) => n.id !== op.n.id); nodeBy.delete(op.n.id); }
     } else if (op.t === 'nrep') {
       const src = invert ? op.from : op.to;
@@ -97,7 +115,7 @@ FB.applyDeltaOps = (g, ops, invert) => {
       if (invert) { g.edges = g.edges.filter((e) => e.id !== op.e.id); edgeBy.delete(op.e.id); }
       else { const e = FB.clone(op.e); g.edges.push(e); edgeBy.set(e.id, e); }
     } else if (op.t === 'edel') {
-      if (invert) { const e = FB.clone(op.e); g.edges.push(e); edgeBy.set(e.id, e); }
+      if (invert) { const e = FB.clone(op.e); insertAt(g.edges, e, op.i); edgeBy.set(e.id, e); }
       else { g.edges = g.edges.filter((e) => e.id !== op.e.id); edgeBy.delete(op.e.id); }
     } else if (op.t === 'erep') {
       const src = invert ? op.from : op.to;

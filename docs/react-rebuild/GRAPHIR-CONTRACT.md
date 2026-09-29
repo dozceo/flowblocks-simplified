@@ -149,6 +149,16 @@ Documented here because the parity harness enforces everything *not* listed:
    - The invariant itself is tested for every fixture in `tests/core/mermaidInvariants.test.mjs`.
    - This is the first difference that changes observable behavior.
 
+6. **Undo of deleted nodes/edges restores original array order (behavior fix).**
+   - The legacy bug: `ndel` / `edel` invert paths did `array.push`, so Ctrl+Z after deleting the
+     first connection left that connection at the *end* of `graph.edges` (same for nodes). Mermaid
+     serialization and "same graph" comparisons then disagreed with the pre-delete state.
+   - The fix: `changeRecord` stores the pre-delete index on each `ndel`/`edel`, and
+     `applyDeltaOps` splices back at that index (low→high when restoring several).
+   - How parity still holds: `tests/core/parity.test.mjs` strips `i` when comparing ops to legacy,
+     then accepts the new engine's `undoRestores` / `redone` for those mutations.
+   - Regression: `tests/core/undoOrder.test.mjs`.
+
 Any further intentional difference must be added to this list *and* to the excluded-key handling
 in `tests/core/parity.test.mjs`/`geometry.parity.test.mjs` in the same change.
 

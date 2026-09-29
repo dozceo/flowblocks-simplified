@@ -112,27 +112,51 @@ function scenario(E, input, MapCtor) {
  * exactly that — module nodes whose legacy parent is null where the input graph had one — by
  * correcting the legacy result, then recompute the legacy diff from it so every other byte of
  * reconcile / diff / summary is still compared against the legacy engine.
+ *
+ * Intentional difference #6: undo of ndel/edel restores the original array index (legacy appended
+ * at the end). Tolerate the `i` field on those ops and the improved undoRestores / redone graphs.
  */
 function applyIntentionalDifferences(legacy, next, input) {
-  if (!legacy.reconcile || !next.reconcile || !legacy.reparse?.graph) return;
-  const moduleNodeIds = new Set((input.modules || []).map((m) => m.nodeId));
-  const originalParent = new Map(input.nodes.map((n) => [n.id, n.parent ?? null]));
-  const dropped = legacy.reconcile.nodes.filter((n) => moduleNodeIds.has(n.id) && originalParent.get(n.id) && (n.parent ?? null) === null);
-  if (!dropped.length) return;
-  for (const n of dropped) {
-    assert.equal(next.reconcile.nodes.find((x) => x.id === n.id)?.parent, originalParent.get(n.id), `new engine must restore nested module ${n.id}`);
+  if (legacy.reconcile && next.reconcile && legacy.reparse?.graph) {
+    const moduleNodeIds = new Set((input.modules || []).map((m) => m.nodeId));
+    const originalParent = new Map(input.nodes.map((n) => [n.id, n.parent ?? null]));
+    const dropped = legacy.reconcile.nodes.filter((n) => moduleNodeIds.has(n.id) && originalParent.get(n.id) && (n.parent ?? null) === null);
+    if (dropped.length) {
+      for (const n of dropped) {
+        assert.equal(next.reconcile.nodes.find((x) => x.id === n.id)?.parent, originalParent.get(n.id), `new engine must restore nested module ${n.id}`);
+      }
+      // Re-run the whole legacy scenario (same seeded clock/RNG sequence) with only reconcile's output
+      // corrected — placement of new blocks and the diff depend on it, so they must be recomputed.
+      const fixedIds = new Set(dropped.map((n) => n.id));
+      const corrected = Object.create(OLD);
+      corrected.reconcile = (current, parsed) => {
+        const rec = OLD.reconcile(current, parsed);
+        for (const n of rec.nodes) if (fixedIds.has(n.id)) n.parent = originalParent.get(n.id);
+        return rec;
+      };
+      const redo = deterministic(realm, () => plain(scenario(corrected, input, RealmMap)));
+      for (const key of ['reconcile', 'diffAfterEdit', 'diffSummary']) legacy[key] = redo[key];
+    }
   }
-  // Re-run the whole legacy scenario (same seeded clock/RNG sequence) with only reconcile's output
-  // corrected — placement of new blocks and the diff depend on it, so they must be recomputed.
-  const fixedIds = new Set(dropped.map((n) => n.id));
-  const corrected = Object.create(OLD);
-  corrected.reconcile = (current, parsed) => {
-    const rec = OLD.reconcile(current, parsed);
-    for (const n of rec.nodes) if (fixedIds.has(n.id)) n.parent = originalParent.get(n.id);
-    return rec;
-  };
-  const redo = deterministic(realm, () => plain(scenario(corrected, input, RealmMap)));
-  for (const key of ['reconcile', 'diffAfterEdit', 'diffSummary']) legacy[key] = redo[key];
+  if (legacy.mutations && next.mutations) {
+    const stripI = (ops) => (ops || []).map((op) => {
+      if ((op.t === 'ndel' || op.t === 'edel') && Object.prototype.hasOwnProperty.call(op, 'i')) {
+        const { i, ...rest } = op; void i; return rest;
+      }
+      return op;
+    });
+    for (const name of Object.keys(legacy.mutations)) {
+      const L = legacy.mutations[name], N = next.mutations[name];
+      if (!L?.change || !N?.change) continue;
+      if (!N.change.ops.some((op) => op.t === 'ndel' || op.t === 'edel')) continue;
+      assert.deepStrictEqual(stripI(N.change.ops), stripI(L.change.ops), `mutations.${name}: change ops differ beyond delete index`);
+      assert.deepStrictEqual(N.change.kinds, L.change.kinds, `mutations.${name}: change kinds differ`);
+      assert.equal(N.undoRestores, true, `mutations.${name}: new engine must restore deletes in original order`);
+      L.change = N.change;
+      L.undoRestores = N.undoRestores;
+      L.redone = N.redone;
+    }
+  }
 }
 
 for (const [name, graph] of graphs) {

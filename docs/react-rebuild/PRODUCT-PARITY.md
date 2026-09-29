@@ -94,12 +94,15 @@ AI retrieval. `INTERACTION-CONTRACT.md` records the behaviour each surface prese
 
 ## Intentional differences
 
-See `GRAPHIR-CONTRACT.md` → "Intentional differences from the legacy body". There are five:
+See `GRAPHIR-CONTRACT.md` → "Intentional differences from the legacy body". There are six:
 - #1–#4 are internal wiring substitutions (global lookup → injected resolver/options). None of
   them changes behavior when the same inputs are supplied.
 - #5 is a bug fix: nested modules now keep their parent through a Mermaid round-trip. It is
   tolerated by the harness only for that exact field, and the rest of the result is still
   compared byte for byte.
+- #6 is a bug fix: undo of deleted nodes/edges restores their original array index (legacy
+  appended at the end). Tolerated in the harness by stripping `i` from delete ops and accepting
+  the improved undo round-trip for those mutations.
 
 ## UI layer (native editor) — built, and how it was checked
 
