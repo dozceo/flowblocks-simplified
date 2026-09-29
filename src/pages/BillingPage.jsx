@@ -78,6 +78,12 @@ export default function BillingPage() {
               {STATUS_LABEL[profile?.planStatus] || (plan === 'free' ? 'Free' : 'Active')}
             </span>
 
+            {profile?.compPlan && (
+              <p style={{ marginTop: 14, fontSize: 14, color: 'var(--label-2)' }}>
+                Complimentary {TIER_LABEL[profile.compPlan] || profile.compPlan} access, granted by FlowBlocks. It isn’t billed and stays in place whatever happens to a paid subscription.
+              </p>
+            )}
+
             {trial.trialing && (
               <p style={{ marginTop: 14, fontSize: 14, color: 'var(--label-2)' }}>
                 Trial ends and the first charge of {formatMoney(sub?.amountPaise)} happens on <strong>{formatDate(trial.endsAt)}</strong>. Cancel before then to pay nothing.

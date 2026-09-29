@@ -71,6 +71,8 @@ jobs:
       - run: npm ci --prefix functions
       - name: Project Integrity Triggers (Functions + Firestore emulators)
         run: npm run test:triggers
+      - name: Comp Grants vs Billing Events (Firestore emulator)
+        run: npm run test:billing
       - name: Whole-App Smoke (production build + Auth/Firestore emulators + headless Chrome)
         run: npm run test:app
 

@@ -2,7 +2,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import Razorpay from 'razorpay';
-import { PLAN_DEFS, TRIAL_MS, isPaidTier } from './plans.js';
+import { PLAN_DEFS, TRIAL_MS, isPaidTier, effectivePlan } from './plans.js';
 
 /**
  * Razorpay Subscriptions integration. Keys live only as Cloud Functions secrets — the browser
@@ -195,9 +195,12 @@ export const cancelSubscription = onCall({
 
   if (!cancelAtCycleEnd) {
     // No charge occurred; the webhook for this cancellation may lag, so drop access now rather
-    // than leave the customer looking "still trialing" after they explicitly cancelled.
-    await db.collection('users').doc(uid).set({
-      plan: 'free', planStatus: 'cancelled', updatedAt: FieldValue.serverTimestamp()
+    // than leave the customer looking "still trialing" after they explicitly cancelled. An admin
+    // comp (compPlan) is kept.
+    const userRef = db.collection('users').doc(uid);
+    const compPlan = (await userRef.get()).data()?.compPlan;
+    await userRef.set({
+      plan: effectivePlan(compPlan, 'free'), planStatus: 'cancelled', updatedAt: FieldValue.serverTimestamp()
     }, { merge: true });
   }
 

@@ -20,7 +20,8 @@
     "test:triggers": "firebase emulators:exec --only functions,firestore --project demo-flowblocks \"node functions/triggers.emulator.mjs\"",
     "bench:core": "node scripts/bench-core.mjs",
     "bench:editor": "node scripts/bench-editor.mjs",
-    "test:app": "firebase emulators:exec --only auth,firestore --project demo-flowblocks \"node tests/e2e/app.emulator.mjs\""
+    "test:app": "firebase emulators:exec --only auth,firestore --project demo-flowblocks \"node tests/e2e/app.emulator.mjs\"",
+    "test:billing": "firebase emulators:exec --only firestore --project demo-flowblocks \"node functions/billing.emulator.mjs\""
   },
   "dependencies": {
     "firebase": "^12.0.0",

@@ -1,4 +1,5 @@
 import { onRequest } from 'firebase-functions/v2/https';
+import { effectivePlan } from './plans.js';
 import { defineSecret } from 'firebase-functions/params';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import crypto from 'node:crypto';
@@ -41,9 +42,12 @@ async function applySubscriptionState(db, uid, subscriptionEntity, eventCreatedA
   const subRef = db.collection('subscriptions').doc(uid);
   const userRef = db.collection('users').doc(uid);
   await db.runTransaction(async (tx) => {
-    const subSnap = await tx.get(subRef);
+    const [subSnap, userSnap] = await Promise.all([tx.get(subRef), tx.get(userRef)]);
     const sub = subSnap.exists ? subSnap.data() : null;
     if (isStale(sub, eventCreatedAtMs)) return; // an older, out-of-order retry — ignore it
+    // An admin comp (users.compPlan) survives billing events: renewals, cancellations and halts
+    // only move the plan when they'd leave the user at least as well off as the comp.
+    const userPatch = 'plan' in patch.user ? { ...patch.user, plan: effectivePlan(userSnap.data()?.compPlan, patch.user.plan) } : patch.user;
     tx.set(subRef, {
       status: subscriptionEntity.status,
       currentStart: subscriptionEntity.current_start ? subscriptionEntity.current_start * 1000 : sub?.currentStart ?? null,
@@ -53,7 +57,7 @@ async function applySubscriptionState(db, uid, subscriptionEntity, eventCreatedA
       updatedAt: Date.now(),
       ...patch.sub
     }, { merge: true });
-    tx.set(userRef, { updatedAt: FieldValue.serverTimestamp(), ...patch.user }, { merge: true });
+    tx.set(userRef, { updatedAt: FieldValue.serverTimestamp(), ...userPatch }, { merge: true });
   });
 }
 
@@ -133,6 +137,9 @@ async function handlePaymentFailed(db, entity) {
     lastPaymentFailure: { reason: entity.error_description || entity.error_reason || 'unknown', at: Date.now() }
   }, { merge: true });
 }
+
+/** Exported for the emulator test (functions/billing.emulator.mjs) — not a Cloud Function. */
+export { applySubscriptionState };
 
 const HANDLERS = {
   'subscription.authenticated': (db, p, t) => handleAuthenticated(db, p.subscription.entity, t),

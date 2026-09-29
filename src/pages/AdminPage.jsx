@@ -54,8 +54,9 @@ function UsersPanel() {
   async function changePlan(uid, plan) {
     setBusyUid(uid); setError('');
     try {
-      await AdminService.setUserPlan(uid, plan);
-      setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, plan } : u)));
+      // The server returns the effective plan: revoking a comp falls back to what the user pays for.
+      const res = await AdminService.setUserPlan(uid, plan);
+      setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, plan: res?.plan || plan, compPlan: res?.compPlan ?? null } : u)));
     } catch (err) { setError(err.message || 'Could not update plan.'); }
     finally { setBusyUid(null); }
   }
@@ -77,11 +78,13 @@ function UsersPanel() {
             <tr key={u.uid}>
               <td>{u.email || u.uid}</td>
               <td>
-                <select className="field" value={u.plan} disabled={busyUid === u.uid} onChange={(e) => changePlan(u.uid, e.target.value)}>
-                  <option value="free">Free</option>
-                  <option value="pro">Pro</option>
-                  <option value="max">Max</option>
+                <select className="field" value={u.compPlan || (u.plan === 'free' ? 'free' : '')} disabled={busyUid === u.uid} onChange={(e) => changePlan(u.uid, e.target.value)} aria-label={`Comp plan for ${u.email || u.uid}`}>
+                  {!u.compPlan && u.plan !== 'free' ? <option value="">{u.plan === 'max' ? 'Max' : 'Pro'} (paid)</option> : null}
+                  <option value="free">{u.compPlan ? 'Revoke comp' : 'Free'}</option>
+                  <option value="pro">Comp Pro</option>
+                  <option value="max">Comp Max</option>
                 </select>
+                {u.compPlan ? <span className="help"> effective: {u.plan}</span> : null}
               </td>
               <td>{u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—'}</td>
             </tr>

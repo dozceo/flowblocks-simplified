@@ -1,6 +1,7 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
-import { getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { requireAdminSession } from './admin.js';
+import { billingPlanOf, effectivePlan } from './plans.js';
 
 const PLANS = ['free', 'pro', 'max'];
 
@@ -29,6 +30,7 @@ export const adminListUsers = onCall({ region: 'us-central1' }, async (request) 
         email: data.email || '',
         displayName: data.displayName || '',
         plan: data.plan || 'free',
+        compPlan: data.compPlan || null,
         createdAt: data.createdAt ? data.createdAt.toMillis?.() ?? data.createdAt : null
       };
     })
@@ -44,9 +46,29 @@ export const adminSetUserPlan = onCall({ region: 'us-central1' }, async (request
   const { uid, plan } = request.data || {};
   if (!uid || typeof uid !== 'string') throw new HttpsError('invalid-argument', 'A user id is required.');
   if (!PLANS.includes(plan)) throw new HttpsError('invalid-argument', 'Plan must be free, pro, or max.');
-  const ref = getFirestore().collection('users').doc(uid);
-  const snap = await ref.get();
-  if (!snap.exists) throw new HttpsError('not-found', 'No user with that id.');
-  await ref.update({ plan, updatedAt: new Date() });
-  return { ok: true };
+  const result = await setCompPlan(getFirestore(), uid, plan, request.auth.uid);
+  if (!result) throw new HttpsError('not-found', 'No user with that id.');
+  return { ok: true, ...result };
 });
+
+/**
+ * Pro/Max: record a comp grant (compPlan) and apply it. Free: revoke the comp — the user falls back
+ * to whatever their subscription pays for, not blindly to Free. Billing events never override a
+ * comp (see effectivePlan), and a comp never touches the Razorpay subscription itself.
+ * Exported for the emulator test.
+ */
+export async function setCompPlan(db, uid, plan, adminUid) {
+  const userRef = db.collection('users').doc(uid);
+  const subRef = db.collection('subscriptions').doc(uid);
+  return db.runTransaction(async (tx) => {
+    const [userSnap, subSnap] = await Promise.all([tx.get(userRef), tx.get(subRef)]);
+    if (!userSnap.exists) return null;
+    const billing = billingPlanOf(subSnap.exists ? subSnap.data() : null);
+    const comp = plan === 'free' ? null : plan;
+    const next = effectivePlan(comp, billing);
+    tx.update(userRef, comp
+      ? { plan: next, compPlan: comp, compGrantedAt: Date.now(), compGrantedBy: adminUid || null, updatedAt: new Date() }
+      : { plan: next, compPlan: FieldValue.delete(), compGrantedAt: FieldValue.delete(), compGrantedBy: FieldValue.delete(), updatedAt: new Date() });
+    return { plan: next, compPlan: comp, billingPlan: billing };
+  });
+}
