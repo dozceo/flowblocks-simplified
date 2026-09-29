@@ -15,4 +15,17 @@ import './styles/fb-editor-fixes.css';
 initTheme();
 installGlobalErrorTelemetry();
 
+// A lazy route chunk 404s when the dev server restarted or a deploy replaced the build this tab
+// already loaded. Vite's own dynamic-import() wrapper fires this event before the import() promise
+// even rejects into React — reload once instead of letting it surface as a crash.
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  let last = 0;
+  try { last = Number(sessionStorage.getItem('fb.chunkReloadAt')) || 0; } catch { /* storage blocked */ }
+  if (Date.now() - last > 10000) {
+    try { sessionStorage.setItem('fb.chunkReloadAt', String(Date.now())); } catch { /* storage blocked */ }
+    location.reload();
+  }
+});
+
 createRoot(document.getElementById('root')).render(<React.StrictMode><App /></React.StrictMode>);

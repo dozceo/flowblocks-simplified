@@ -10,6 +10,7 @@
 import { httpsCallable } from 'firebase/functions';
 import { auth, functions } from '../firebase/config.js';
 import { isDescendantOf, index as buildLiveIndex } from '../core/graph/index.js';
+import { mapAiError } from './aiErrorMapping.js';
 
 export const OPS_SYSTEM = `You modify system diagrams inside FlowBlocks, a visual systems design tool.
 You receive a JSON description of part of a system graph and a request. Respond with ONLY a JSON object:
@@ -44,6 +45,8 @@ export class AIUnavailableError extends Error {
   constructor(message) { super(message || 'AI is unavailable right now.'); this.name = 'AIUnavailableError'; }
 }
 
+export { mapAiError } from './aiErrorMapping.js';
+
 /** One call to the managed gateway. Mirrors the legacy GeminiAdapter._body/generate contract. */
 export async function generate({ system, prompt, json, temperature, history, signal } = {}) {
   if (!functions) throw new AIUnavailableError('AI is unavailable right now.');
@@ -57,11 +60,7 @@ export async function generate({ system, prompt, json, temperature, history, sig
     });
     return data.text;
   } catch (err) {
-    // Only the plan allowance is an upgrade moment; burst limits and model-side 429s just mean "wait".
-    if (err?.code === 'functions/resource-exhausted') { const e = new Error(err.message || 'AI request allowance is used up.'); e.code = err.details?.code === 'AI_LIMIT_REACHED' ? 'LIMIT' : 'RATE'; e.details = err.details; throw e; }
-    if (err?.code === 'functions/invalid-argument' && err.details?.code === 'AI_REQUEST_TOO_LARGE') { const e = new Error(err.message); e.code = 'TOO_LARGE'; throw e; }
-    if (err?.code === 'functions/unauthenticated') { const e = new Error('Sign in required to use AI.'); e.code = 'AUTH'; throw e; }
-    throw new Error(err?.message || 'Could not reach the AI service.');
+    throw mapAiError(err);
   }
 }
 
