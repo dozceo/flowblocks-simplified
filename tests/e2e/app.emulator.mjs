@@ -36,15 +36,21 @@ const setInput = (sel, value) => page.eval((s, v) => {
 }, sel, value);
 
 try {
-  // Landing: Firebase must not be requested before the page has painted.
+  // Landing + login must not depend on the Firebase SDK to render. Deterministic version of "Firebase
+  // is off the first-paint path": block the vendor-firebase chunk outright and require both pages
+  // to paint anyway. (Timing FCP against the chunk's request start was racy — React may run the
+  // AuthProvider effect that starts the dynamic import before the browser records first paint.)
+  const html = await (await fetch(`${base}/`)).text();
+  assert.doesNotMatch(html, /modulepreload[^>]*vendor-firebase/, 'the entry does not preload Firebase');
   await page.send('Network.enable');
-  const requested = [];
-  page.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Network.requestWillBeSent') requested.push(m.params.request.url); });
+  await page.send('Network.setBlockedURLs', { urls: ['*vendor-firebase*'] });
   await page.goto(`${base}/`);
-  await until('document.readyState === "complete"');
-  const paintedBeforeFirebase = await page.eval('performance.getEntriesByType("resource").filter((r) => /vendor-firebase/.test(r.name)).every((r) => r.startTime > (performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? Infinity) - 1)');
-  assert.ok(paintedBeforeFirebase, 'vendor-firebase is not on the first-paint path');
-  step('landing paints before Firebase loads');
+  await until('document.querySelector("iframe[title=\'FlowBlocks landing page\']") && performance.getEntriesByName("first-contentful-paint").length', 20000);
+  await page.goto(`${base}/login`);
+  await until('document.querySelector("input[type=email]") && [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Create account")', 20000);
+  await page.send('Network.setBlockedURLs', { urls: [] });
+  page.errors.length = 0; // the blocked chunk's load failure is expected here
+  step('landing and login render with the Firebase SDK blocked');
 
   // The frozen legacy editor stays in the repo (test oracle) but is not part of the deployed site.
   const legacy = await (await fetch(`${base}/legacy/flowblocks.html`)).text();
