@@ -218,6 +218,13 @@ export function createEditorStore(options = {}) {
       set({ versions: r.versions, headVersionId: r.headVersionId, dirty: true, lastChange: { label: auto ? 'Recovery snapshot' : 'Save version', kinds: ['versions'] } });
       return r.version;
     },
+    /** Keeps an arbitrary graph (e.g. the losing side of a cloud conflict) as an automatic
+     * recovery version without touching the live graph or undo history. */
+    addRecoverySnapshot(graph, name) {
+      const r = addVersion(state.versions, state.headVersionId, graph, { name, auto: true });
+      set({ versions: r.versions, dirty: true, lastChange: { label: 'Recovery snapshot', kinds: ['versions'] } });
+      return r.version;
+    },
     restoreVersion(versionId) {
       const v = state.versions.find((x) => x.id === versionId);
       if (!v || !v.snapshot) { notice('error', 'That version has no saved snapshot to restore.'); return false; }

@@ -87,3 +87,30 @@ test('watchProfile: a server-side plan change reaches an open session without re
   assert.equal(seen[0], 'free');
   assert.equal(seen.at(-1), 'pro');
 });
+
+test('conflict: a stale device is refused and flagged; "keep this device" rebases onto the cloud revision', async () => {
+  const { uid, ws } = await freshUser('pro');
+  const created = await svc.createProject(uid, ws, 'Shared');
+  const base = JSON.parse(created.serializedState);
+  const withName = (name) => ({ ...base, name, graph: { ...base.graph, project: { ...base.graph.project, name } } });
+  // Device B saves first (revision 0 -> 1).
+  const b = await svc.saveProjectRecord(created, withName('B edit'));
+  assert.equal(b.status, 'saved');
+  assert.equal(b.project.revision, 1);
+  // Device A still thinks it's on revision 0: refused, never overwrites B.
+  const a = await svc.saveProjectRecord(created, withName('A edit'));
+  assert.equal(a.status, 'conflict');
+  const cloud = await svc.getCloudProject(created.id, uid);
+  assert.equal(cloud.revision, 1);
+  assert.equal(JSON.parse(cloud.serializedState).name, 'B edit');
+  // Reopening on device A surfaces the conflict instead of silently picking a side.
+  assert.equal((await svc.getProject(created.id, uid)).conflict, true);
+  // Keep this device: rebase onto the cloud revision the user reviewed.
+  const kept = await svc.saveProjectRecord({ ...a.project, revision: cloud.revision }, withName('A edit'));
+  assert.equal(kept.status, 'saved');
+  assert.equal(kept.project.revision, 2);
+  assert.equal(JSON.parse((await svc.getCloudProject(created.id, uid)).serializedState).name, 'A edit');
+  // A project deleted in the cloud reads as null (the sheet offers "save as new").
+  await env.withSecurityRulesDisabled((adm) => adm.firestore().collection('projects').doc(created.id).delete());
+  assert.equal(await svc.getCloudProject(created.id, uid), null);
+});

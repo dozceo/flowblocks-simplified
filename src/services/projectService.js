@@ -102,6 +102,16 @@ export async function getProject(id, uid) {
   throw new Error('Project not found.');
 }
 
+/** The cloud copy as it is right now (bypasses the local cache) — for conflict review. `null`
+ * when the project no longer exists in the cloud (deleted from another device). */
+export async function getCloudProject(id, uid) {
+  const snapshot = await getDocFromServer(doc(db, 'projects', id));
+  if (!snapshot.exists()) return null;
+  const remote = normalize(snapshot.id, snapshot.data());
+  if (remote.ownerUid !== uid) throw new Error('Project access denied.');
+  return remote;
+}
+
 export async function createProject(uid, workspaceId, name = 'Untitled system', sourceRecord = null) {
   name = String(name).trim().slice(0, 160) || 'Untitled system';
   const ref = doc(collection(db, 'projects'));

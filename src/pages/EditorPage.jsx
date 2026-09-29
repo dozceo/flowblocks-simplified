@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import EditorShell from '../features/editor/EditorShell.jsx';
 import UpgradeSheet from '../components/UpgradeSheet.jsx';
+import ConflictSheet from '../components/ConflictSheet.jsx';
 import Button from '../components/ui/Button.jsx';
 import LaunchScreen from '../components/ui/LaunchScreen.jsx';
 import StatePage from '../components/ui/StatePage.jsx';
@@ -9,8 +10,10 @@ import { toast } from '../components/ui/Toast.jsx';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { entitlementsFor } from '../features/entitlements.js';
 import { watchAiUsage } from '../services/billingService.js';
-import { cachePut } from '../services/localProjectCache.js';
-import { getProject, saveProjectRecord } from '../services/projectService.js';
+import { cacheDelete, cachePut } from '../services/localProjectCache.js';
+import { createProject, getCloudProject, getProject, saveProjectRecord } from '../services/projectService.js';
+import { recoveryName } from '../services/conflict.js';
+import { download, fileBase, graphJSON } from '../features/editor/io.js';
 import { createEditorStore } from '../features/editor/state/createEditorStore.js';
 import { createGraphActions } from '../features/editor/state/graphActions.js';
 
@@ -34,6 +37,7 @@ export default function EditorPage() {
   const [upgradePrompt, setUpgradePrompt] = useState(null);
   const [reveal, setReveal] = useState('booting'); // 'booting' | 'leaving' | 'shown'
   const [loadError, setLoadError] = useState(null);
+  const [conflict, setConflict] = useState(null); // null | { open: boolean }
 
   const entitlements = useMemo(() => ({ plan: profile?.plan, ...entitlementsFor(profile?.plan) }), [profile?.plan]);
 
@@ -65,6 +69,7 @@ export default function EditorPage() {
   const savingRef = useRef(false);
   const timerRef = useRef(null);
   const stoppedRef = useRef(false);
+  const pendingRecoveryRef = useRef(null); // local graph to keep as a snapshot after "load cloud"
 
   useEffect(() => {
     let active = true;
@@ -73,7 +78,7 @@ export default function EditorPage() {
     getProject(projectId, user.uid).then((next) => {
       if (!active) return;
       projectRef.current = next; setProject(next);
-      if (next.conflict) { stoppedRef.current = true; setStatus('Conflict'); setError('A newer cloud version exists. Your local copy is preserved. Export it before resolving the conflict.'); }
+      if (next.conflict) { stoppedRef.current = true; setStatus('Conflict • sync paused'); setConflict({ open: true }); }
       else setStatus(next.pending ? 'Saved locally • sync pending' : 'Saved');
     }).catch((err) => { if (active) { setError(err.message); setStatus('Error'); } });
     return () => { active = false; clearTimeout(timerRef.current); };
@@ -95,6 +100,13 @@ export default function EditorPage() {
     const text = sessionStorage.getItem(key);
     if (text) { sessionStorage.removeItem(key); actions.importMermaid(text); }
 
+    const recovery = pendingRecoveryRef.current;
+    pendingRecoveryRef.current = null;
+    if (recovery && JSON.stringify(recovery.graph) !== JSON.stringify(store.getState().graph)) {
+      store.addRecoverySnapshot(recovery.graph, recovery.name);
+      setTimeout(onSnapshot, 0); // persist it now; the store subscription re-attaches after this effect
+    }
+
     requestAnimationFrame(() => requestAnimationFrame(() => setReveal((r) => (r === 'booting' ? 'leaving' : r))));
   }, [project]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -114,7 +126,7 @@ export default function EditorPage() {
     const result = await saveProjectRecord(projectRef.current, record).catch((err) => ({ status: 'local', error: err, project: projectRef.current }));
     projectRef.current = result.project;
     savingRef.current = false;
-    if (result.status === 'conflict') { stoppedRef.current = true; setStatus('Conflict'); setError(result.error.message); return; }
+    if (result.status === 'conflict') { stoppedRef.current = true; setStatus('Conflict • sync paused'); setConflict({ open: true }); return; }
     if (result.status === 'local') { setStatus('Saved locally • sync pending'); setError(null); }
     else if (result.status === 'error') { setStatus('Error • local copy kept'); setError(result.error?.message || 'Cloud save failed.'); }
     else { setStatus('Saved'); setError(null); }
@@ -141,12 +153,14 @@ export default function EditorPage() {
   }, [store, flush]);
 
   const snapshotTimerRef = useRef(null);
-  const lastRevRef = useRef(-1);
+  // `rev` covers graph/view changes; `versions` covers saving a version or a recovery snapshot,
+  // which don't bump `rev` (so an in-flight layout isn't aborted) but must still be persisted.
+  const lastSeenRef = useRef({ rev: -1, versions: null });
   useEffect(() => {
     if (!project) return undefined;
     return store.subscribe((s) => {
-      if (s.rev === lastRevRef.current) return;
-      lastRevRef.current = s.rev;
+      if (s.rev === lastSeenRef.current.rev && s.versions === lastSeenRef.current.versions) return;
+      lastSeenRef.current = { rev: s.rev, versions: s.versions };
       if (!s.dirty || stoppedRef.current || !projectRef.current) return;
       setStatus('Editing…');
       clearTimeout(snapshotTimerRef.current);
@@ -173,6 +187,43 @@ export default function EditorPage() {
     }
   }, [project, flush]);
 
+  /* ---------- cloud conflict resolution: pick a side, keep the other as a recovery snapshot ---------- */
+  const loadCloudCopy = useCallback(() => getCloudProject(projectId, user.uid), [projectId, user.uid]);
+  const resumeSync = () => { stoppedRef.current = false; setConflict(null); setError(null); };
+  const keepLocal = useCallback(async (cloud) => {
+    let cloudRecord = null;
+    try { cloudRecord = JSON.parse(cloud.serializedState); } catch { /* unreadable cloud copy: nothing to keep */ }
+    if (cloudRecord?.graph && JSON.stringify(cloudRecord.graph) !== JSON.stringify(store.getState().graph)) store.addRecoverySnapshot(cloudRecord.graph, recoveryName('cloud'));
+    // Rebase onto the cloud revision: the save transaction still refuses if it moves again meanwhile.
+    projectRef.current = { ...projectRef.current, revision: cloud.revision, pendingCreate: false, conflict: false };
+    latestRef.current = store.record();
+    resumeSync();
+    clearTimeout(timerRef.current);
+    await flush();
+  }, [store, flush]);
+  const loadCloud = useCallback(async (cloud) => {
+    pendingRecoveryRef.current = { graph: store.getState().graph, name: recoveryName('local') };
+    await cachePut(cloud);
+    projectRef.current = cloud; latestRef.current = null;
+    clearTimeout(timerRef.current);
+    resumeSync(); setStatus('Saved');
+    setProject(cloud);
+  }, [store]);
+  const saveAsNew = useCallback(async () => {
+    const record = store.record();
+    try {
+      const created = await createProject(user.uid, profile?.personalWorkspaceId || `personal_${user.uid}`, `${record.graph.project.name} (recovered)`, record);
+      stoppedRef.current = true; latestRef.current = null;
+      await cacheDelete(projectId); // the stale pending copy of the deleted project
+      setConflict(null);
+      navigate(`/app/${encodeURIComponent(created.id)}`, { replace: true });
+    } catch (err) { toast(err.message || 'Could not create the project.', 'error'); }
+  }, [store, user.uid, profile?.personalWorkspaceId, projectId, navigate]);
+  const exportLocal = useCallback(() => {
+    const s = store.getState();
+    download(`${fileBase(s.graph)}.flowblocks.json`, new Blob([graphJSON(s)], { type: 'application/json' }));
+  }, [store]);
+
   const shell = <EditorShell store={store} actions={actions} sizerBox={sizerBox} track={track} entitlements={entitlements} aiUsage={aiUsage} saveStatus={status} onHome={() => navigate('/app')} onUpgradePrompt={(action, benefit) => setUpgradePrompt({ action, benefit })} />;
   if (!project && error) return <StatePage title="Could not open project" message={error}><Button as={Link} to="/app" variant="primary">Back to projects</Button></StatePage>;
   if (loadError) return <StatePage title="Could not open project" message={loadError}><Button as={Link} to="/app" variant="primary">Back to projects</Button></StatePage>;
@@ -184,7 +235,20 @@ export default function EditorPage() {
   }
   return <>
     {shell}
-    {error && <div className="sync-alert" role="alert">{error}</div>}
+    {error && !conflict && <div className="sync-alert" role="alert">{error}</div>}
+    {conflict && !conflict.open && <div className="sync-alert" role="alert">
+      This project changed somewhere else. Cloud sync is paused; your edits here are safe.
+      <button type="button" className="sync-alert__action" onClick={() => setConflict({ open: true })}>Resolve</button>
+    </div>}
+    {conflict?.open && <ConflictSheet
+      loadCloud={loadCloudCopy}
+      localRecord={() => store.record()}
+      onKeepLocal={keepLocal}
+      onLoadCloud={loadCloud}
+      onSaveAsNew={saveAsNew}
+      onExport={exportLocal}
+      onLater={() => setConflict({ open: false })}
+    />}
     <UpgradeSheet
       open={!!upgradePrompt}
       action={upgradePrompt?.action || ''}
