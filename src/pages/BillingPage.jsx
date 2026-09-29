@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useFocusTrap } from '../components/ui/useFocusTrap.js';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { entitlementsFor, trialInfo } from '../features/entitlements.js';
@@ -29,6 +30,8 @@ export default function BillingPage() {
   const [usage, setUsage] = useState(null);
   const [invoices, setInvoices] = useState([]);
   const [cancelState, setCancelState] = useState('idle'); // idle | confirming | submitting | done
+  const cancelRef = useRef(null);
+  useFocusTrap(cancelRef, cancelState !== 'idle');
   const [cancelResult, setCancelResult] = useState(null);
   const [error, setError] = useState('');
 
@@ -140,7 +143,7 @@ export default function BillingPage() {
 
       {cancelState !== 'idle' && (
         <div className="modal-backdrop" role="presentation">
-          <div className="panel confirm-card" role="dialog" aria-modal="true" aria-labelledby="cancel-title">
+          <div className="panel confirm-card" ref={cancelRef} role="dialog" aria-modal="true" aria-labelledby="cancel-title">
             {cancelState !== 'done' ? (
               <>
                 <h2 id="cancel-title">Cancel your {TIER_LABEL[plan]} subscription?</h2>

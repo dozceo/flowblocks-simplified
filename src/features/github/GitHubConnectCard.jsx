@@ -6,6 +6,7 @@ import { createInstallState, disconnectInstallation, analyzeRepository, watchIns
 import RepoPicker from './RepoPicker.jsx';
 import BranchPicker from './BranchPicker.jsx';
 import ImportPreview from './ImportPreview.jsx';
+import { useFocusTrap } from '../../components/ui/useFocusTrap.js';
 
 /**
  * "Clone repo" entry point + wizard: connect → pick repository → pick branch → import preview.
@@ -14,6 +15,7 @@ import ImportPreview from './ImportPreview.jsx';
 export default function GitHubConnectCard({ onClose, returnFocusRef }) {
   const { user } = useAuth();
   const cardRef = useRef(null);
+  useFocusTrap(cardRef, true, { restoreFocus: false }); // the card returns focus itself
   const [installations, setInstallations] = useState(null);
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState('');

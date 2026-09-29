@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from './ui/Button.jsx';
+import { useFocusTrap } from './ui/useFocusTrap.js';
 
 /**
  * Contextual upgrade prompt shown when a workspace action hits a plan limit. Names the attempted
@@ -11,6 +12,7 @@ import Button from './ui/Button.jsx';
 export default function UpgradeSheet({ open, action, benefit, ctaLabel = 'View plans', returnFocusRef, onClose }) {
   const navigate = useNavigate();
   const sheetRef = useRef(null);
+  useFocusTrap(sheetRef, open, { restoreFocus: !returnFocusRef });
 
   useEffect(() => {
     if (!open) return;

@@ -309,7 +309,9 @@ export default function EditorShell({ store, actions, sizerBox, entitlements, ai
   /* ---------- keyboard (legacy onKey) ---------- */
   useEffect(() => {
     const onKey = (e) => {
-      if (document.querySelector('.fb-editor dialog[open]')) return;
+      // Any open modal owns the keyboard — the editor's own <dialog> sheets and page-level ones
+      // (conflict, upgrade…). Otherwise Tab/N/Backspace would edit the graph behind a modal.
+      if (document.querySelector('.fb-editor dialog[open], [aria-modal="true"]')) return;
       const mod = e.metaKey || e.ctrlKey; const k = e.key.toLowerCase(); const st = store.getState(); const stage = stageRef.current; const live = st.editorMode === 'live';
       if (mod && k === 'k') { e.preventDefault(); setPalette({ searchOnly: false }); return; }
       if (mod && k === 'f') { e.preventDefault(); setPalette({ searchOnly: true }); return; }

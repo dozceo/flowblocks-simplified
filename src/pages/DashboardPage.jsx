@@ -6,6 +6,7 @@ import { ProjectLimitError, createProject, deleteProject, duplicateProject, list
 import Button from '../components/ui/Button.jsx';
 import UpgradeSheet from '../components/UpgradeSheet.jsx';
 import { preloadEditorPage } from '../app/routes.js';
+import { useFocusTrap } from '../components/ui/useFocusTrap.js';
 import { track } from '../services/telemetry.js';
 import GitHubConnectCard from '../features/github/GitHubConnectCard.jsx';
 import PasteMermaidCard from '../features/github/PasteMermaidCard.jsx';
@@ -135,6 +136,8 @@ export default function DashboardPage() {
   const newProjectBtnRef = useRef(null);
   const cloneRepoBtnRef = useRef(null);
   const pasteMermaidBtnRef = useRef(null);
+  const deleteDialogRef = useRef(null);
+  useFocusTrap(deleteDialogRef, !!deletingId);
   const workspaceId = profile.personalWorkspaceId;
 
   useEffect(() => {
@@ -293,7 +296,7 @@ export default function DashboardPage() {
         {projects.length === 0 && <p className="empty-hint">No projects yet. Create one to get started.</p>}
       </>}
     </div>
-    {deletingId && <div className="modal-backdrop" role="presentation"><div className="panel confirm-card" role="dialog" aria-modal="true" aria-labelledby="delete-title"><h2 id="delete-title">Delete project?</h2><p>This removes the project and its versions from your workspace.</p><div><Button type="button" onClick={() => setDeletingId(null)}>Cancel</Button><Button type="button" variant="danger" solid onClick={() => remove(projects.find((p) => p.id === deletingId))} disabled={busy}>Delete project</Button></div></div></div>}
+    {deletingId && <div className="modal-backdrop" role="presentation"><div className="panel confirm-card" ref={deleteDialogRef} role="dialog" aria-modal="true" aria-labelledby="delete-title"><h2 id="delete-title">Delete project?</h2><p>This removes the project and its versions from your workspace.</p><div><Button type="button" onClick={() => setDeletingId(null)}>Cancel</Button><Button type="button" variant="danger" solid onClick={() => remove(projects.find((p) => p.id === deletingId))} disabled={busy}>Delete project</Button></div></div></div>}
     <UpgradeSheet
       open={upgradeOpen}
       action="Make room for your next system"

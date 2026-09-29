@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from '../../components/ui/Button.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { createProject } from '../../services/projectService.js';
+import { useFocusTrap } from '../../components/ui/useFocusTrap.js';
 
 const IMPORT_PROMPT = `Analyze this repository and output ONE FlowBlocks-compatible Mermaid flowchart. No commentary, no explanation — a single fenced \`\`\`mermaid block and nothing else.
 
@@ -49,6 +50,8 @@ function guessName(text) {
 }
 
 export default function PasteMermaidCard({ onClose, returnFocusRef }) {
+  const modalRef = useRef(null);
+  useFocusTrap(modalRef, true, { restoreFocus: false }); // close() returns focus to the trigger
   const { user, profile } = useAuth();
   const navigate = useNavigate();
   const [text, setText] = useState('');
@@ -87,7 +90,7 @@ export default function PasteMermaidCard({ onClose, returnFocusRef }) {
 
   return (
     <div className="modal-backdrop" role="presentation" onClick={close}>
-      <div className="panel gh-modal" role="dialog" aria-modal="true" aria-labelledby="paste-mermaid-title" onClick={(e) => e.stopPropagation()}>
+      <div className="panel gh-modal" ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="paste-mermaid-title" onClick={(e) => e.stopPropagation()}>
         <h2 id="paste-mermaid-title">Already have a codebase?</h2>
         <p>Copy this prompt into Claude, Cursor or Codex, pointed at your repo. It reads your real architecture and hands back a map, grouped and labeled — paste it below.</p>
         <div className="gh-prompt-block">

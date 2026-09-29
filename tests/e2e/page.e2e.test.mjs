@@ -98,5 +98,26 @@ describe('EditorPage (real page, fake cloud)', { skip: browser ? false : 'no Chr
     await page.waitFor('document.querySelector(".conflict-sheet")');
   });
 
+  test('while a page-level modal is open, the keyboard never edits the graph behind it and focus stays in the modal', async () => {
+    await open();
+    await page.eval('window.__svc.conflictNext = true');
+    const blk = await page.rect('.blk');
+    await page.click(blk.cx, blk.cy); // select a block: Tab would add a connected one, Backspace delete it
+    const r = await page.rect('#stage');
+    await page.click(r.x + r.w / 2, r.y + r.h - 120); await page.key('n'); // edit → save → conflict
+    await page.waitFor('document.querySelector(".conflict-sheet .conflict-sheet__review")', 8000);
+    await page.eval('document.querySelector(".blk").dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))'); // no-op focus poke
+    const before = await page.eval('document.querySelectorAll(".blk").length');
+    for (let i = 0; i < 6; i++) {
+      await page.key('Tab');
+      assert.ok(await page.eval('document.querySelector(".conflict-sheet").contains(document.activeElement)'), `focus escaped the modal after ${i + 1} Tab(s)`);
+    }
+    await page.key('Tab', { shift: true });
+    assert.ok(await page.eval('document.querySelector(".conflict-sheet").contains(document.activeElement)'), 'Shift+Tab stays inside too');
+    await page.key('n'); await page.key('Backspace'); await page.key('Delete');
+    await page.sleep(300);
+    assert.equal(await page.eval('document.querySelectorAll(".blk").length'), before, 'graph unchanged behind the modal');
+  });
+
   test('no uncaught page errors', () => { assert.deepEqual(page.errors, []); });
 });

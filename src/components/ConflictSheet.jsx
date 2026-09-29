@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Button from './ui/Button.jsx';
 import Spinner from './ui/Spinner.jsx';
+import { useFocusTrap } from './ui/useFocusTrap.js';
 import { describeConflict } from '../services/conflict.js';
 
 const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
@@ -18,6 +19,7 @@ export default function ConflictSheet({ loadCloud, localRecord, onKeepLocal, onL
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
   const sheetRef = useRef(null);
+  useFocusTrap(sheetRef);
 
   useEffect(() => {
     let active = true;
