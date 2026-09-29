@@ -71,6 +71,8 @@ jobs:
       - run: npm ci --prefix functions
       - name: Project Integrity Triggers (Functions + Firestore emulators)
         run: npm run test:triggers
+      - name: Whole-App Smoke (production build + Auth/Firestore emulators + headless Chrome)
+        run: npm run test:app
 
   e2e:
     runs-on: ubuntu-latest

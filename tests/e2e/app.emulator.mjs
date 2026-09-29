@@ -1,0 +1,100 @@
+/* Whole-app smoke test: the PRODUCTION build against the Auth + Firestore emulators and the real
+ * firestore.rules, driven in headless Chrome. Covers the critical path end to end:
+ *   landing (no Firebase before first paint) → sign up → workspace bootstrap → dashboard →
+ *   new project (quota transaction) → editor → edit → autosave to Firestore → reload → still there
+ *   → Free project cap → upgrade sheet.
+ *
+ *   npm run test:app        (starts the emulators itself; needs Java and a local Chrome/Edge)
+ *
+ * Runs as a plain script (exit code) under `firebase emulators:exec`. */
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build, preview } from 'vite';
+import { findChrome, launch } from './cdp.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+if (!findChrome()) { console.log('skip: no Chrome/Edge installed (set CHROME_PATH)'); process.exit(0); }
+
+Object.assign(process.env, {
+  VITE_USE_FIREBASE_EMULATORS: 'true', VITE_FIREBASE_PROJECT_ID: 'demo-flowblocks', VITE_FIREBASE_API_KEY: 'demo-key',
+  VITE_FIREBASE_AUTH_DOMAIN: 'demo-flowblocks.firebaseapp.com', VITE_FIREBASE_APP_ID: '1:1:web:1', VITE_FIREBASE_MEASUREMENT_ID: ''
+});
+const outDir = path.join(root, 'node_modules/.cache/app-emulator-dist');
+await build({ root, logLevel: 'error', build: { outDir, emptyOutDir: true } });
+const server = await preview({ root, logLevel: 'error', build: { outDir }, preview: { port: 5697, strictPort: false, host: '127.0.0.1' } });
+const base = `http://127.0.0.1:${server.httpServer.address().port}`;
+const page = await launch({ width: 1280, height: 860 });
+const step = (m) => console.log(`ok  ${m}`);
+const until = (expr, ms = 20000) => page.waitFor(expr, ms);
+const clickText = (text, sel = 'button') => page.eval((t, s) => { const b = [...document.querySelectorAll(s)].find((x) => x.textContent.trim() === t && !x.disabled); if (!b) throw new Error(`no ${s} "${t}"`); b.click(); }, text, sel);
+const setInput = (sel, value) => page.eval((s, v) => {
+  const el = document.querySelector(s); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  setter.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true }));
+}, sel, value);
+
+try {
+  // Landing: Firebase must not be requested before the page has painted.
+  await page.send('Network.enable');
+  const requested = [];
+  page.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Network.requestWillBeSent') requested.push(m.params.request.url); });
+  await page.goto(`${base}/`);
+  await until('document.readyState === "complete"');
+  const paintedBeforeFirebase = await page.eval('performance.getEntriesByType("resource").filter((r) => /vendor-firebase/.test(r.name)).every((r) => r.startTime > (performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? Infinity) - 1)');
+  assert.ok(paintedBeforeFirebase, 'vendor-firebase is not on the first-paint path');
+  step('landing paints before Firebase loads');
+
+  // Sign up.
+  await page.goto(`${base}/login`);
+  await until('[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Create account")');
+  await clickText('Create account');
+  await until('document.querySelector("h1")?.textContent === "Create account"');
+  await setInput('input[type=email]', `e2e+${Date.now()}@example.test`);
+  await setInput('input[type=password]', 'correct-horse-battery');
+  await page.eval('document.querySelector("form").requestSubmit()');
+  await until('location.pathname === "/app" && [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "New project")', 30000);
+  step('sign up → workspace bootstrap → dashboard');
+
+  // Create a project (quota transaction under the real rules) → editor.
+  await clickText('New project');
+  await until('/^\\/app\\/[^/]+$/.test(location.pathname) && document.getElementById("stage") && !document.querySelector(".launch")', 30000);
+  const projectPath = await page.eval('location.pathname');
+  step(`new project → editor (${projectPath})`);
+
+  // Edit → autosave → reload → still there.
+  const r = await page.rect('#stage');
+  await page.click(r.x + r.w / 2, r.y + r.h / 2);
+  await page.key('n');
+  await until('document.querySelectorAll(".blk").length === 1');
+  await until('/Saved/.test(document.body.innerText) && !/Saving|Editing/.test(document.body.innerText)', 15000);
+  await page.goto(`${base}${projectPath}`);
+  await until('document.querySelectorAll(".blk").length === 1 && !document.querySelector(".launch")', 30000);
+  step('edit autosaved to Firestore and survives a reload');
+
+  // Free cap: two more projects fit, the fourth opens the upgrade sheet.
+  for (let i = 0; i < 2; i++) {
+    await page.goto(`${base}/app`);
+    await until('[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "New project" && !b.disabled)', 30000);
+    await clickText('New project');
+    await until('/^\\/app\\/[^/]+$/.test(location.pathname)', 30000);
+  }
+  await page.goto(`${base}/app`);
+  await until('[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "New project" && !b.disabled)', 30000);
+  await clickText('New project');
+  await until('document.querySelector(".upgrade-sheet")', 10000);
+  assert.equal(await page.eval('location.pathname'), '/app');
+  step('Free cap: the 4th project opens the upgrade sheet');
+
+  const errors = page.errors.filter((e) => !/analytics|measurement/i.test(e));
+  assert.deepEqual(errors, [], 'no uncaught page errors');
+  step('no uncaught page errors');
+  console.log('all app checks passed');
+} catch (err) {
+  console.error('FAILED:', err.message);
+  try { await page.screenshot(path.join(root, 'node_modules/.cache/app-emulator-failure.png')); console.error('screenshot: node_modules/.cache/app-emulator-failure.png'); } catch { /* ignore */ }
+  process.exitCode = 1;
+} finally {
+  await page.close();
+  await new Promise((r) => server.httpServer.close(r));
+}
+process.exit(process.exitCode || 0);

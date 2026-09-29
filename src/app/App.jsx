@@ -2,7 +2,6 @@ import React, { Suspense, lazy, useRef } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import ProtectedRoute from '../components/ProtectedRoute.jsx';
-import AdminRoute from '../components/AdminRoute.jsx';
 import { AuthProvider } from '../features/auth/AuthContext.jsx';
 import LandingPage from '../pages/LandingPage.jsx';
 import LoginPage from '../pages/LoginPage.jsx';
@@ -16,6 +15,7 @@ import { loadEditorPage } from './routes.js';
 const DashboardPage = lazy(() => import('../pages/DashboardPage.jsx'));
 const EditorPage = lazy(loadEditorPage);
 const ShellPage = lazy(() => import('../pages/ShellPage.jsx'));
+const AdminRoute = lazy(() => import('../components/AdminRoute.jsx')); // qrcode + admin service
 const AdminPage = lazy(() => import('../pages/AdminPage.jsx'));
 const PlansPage = lazy(() => import('../pages/PlansPage.jsx'));
 const TrialConfirmPage = lazy(() => import('../pages/TrialConfirmPage.jsx'));

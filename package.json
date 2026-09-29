@@ -19,7 +19,8 @@
     "test:integration": "firebase emulators:exec --only firestore,auth --project demo-flowblocks \"node --test --test-concurrency=1 tests/integration/*.test.mjs\"",
     "test:triggers": "firebase emulators:exec --only functions,firestore --project demo-flowblocks \"node functions/triggers.emulator.mjs\"",
     "bench:core": "node scripts/bench-core.mjs",
-    "bench:editor": "node scripts/bench-editor.mjs"
+    "bench:editor": "node scripts/bench-editor.mjs",
+    "test:app": "firebase emulators:exec --only auth,firestore --project demo-flowblocks \"node tests/e2e/app.emulator.mjs\""
   },
   "dependencies": {
     "firebase": "^12.0.0",
