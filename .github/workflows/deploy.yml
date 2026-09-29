@@ -24,11 +24,17 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Run Core Tests
+      - name: Install Functions Dependencies
+        run: npm ci --prefix functions
+
+      - name: Run Tests
         run: |
           node test-clone.mjs
           node test-layout.mjs
           node test-scale.mjs
+          npm run test:core
+          npm run test:client
+          npm run test:functions
 
       - name: Build SPA Bundle
         env:
@@ -42,6 +48,20 @@ jobs:
           VITE_USE_FIREBASE_EMULATORS: "false"
           VITE_RAZORPAY_KEY_ID: ${{ secrets.VITE_RAZORPAY_KEY_ID || 'rzp_live_Tgj3krVhtaOoIx' }}
         run: npm run build
+
+      # The client depends on the current Firestore rules (projectQuota, projects/*/versions) and
+      # Cloud Functions, so they deploy first and hosting only follows if that succeeded — a push
+      # can never ship a client its backend rejects. No --force: if a deployed function is missing
+      # from source, this step stops instead of deleting it. The one-time quota backfill
+      # (functions/scripts/backfill-project-quota.mjs) is still run by hand; see AUTONOMOUS-LOOP.md.
+      - name: Deploy Firestore Rules and Cloud Functions (before hosting)
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FLOWBLOCKSS }}
+        run: |
+          printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          npx firebase deploy --only firestore:rules,functions --project flowblockss --non-interactive
+          rm -f "$RUNNER_TEMP/firebase-sa.json"
 
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0

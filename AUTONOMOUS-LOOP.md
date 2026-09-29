@@ -143,6 +143,27 @@ Editor and app UX:
 
 ## Blocked
 
+**⚠ DO NOT `git push` this branch until the deploy pipeline can ship the backend.**
+
+`.github/workflows/deploy.yml` auto-deploys on every push to `migration/react-v1`. It used to
+deploy **hosting only**. The branch is now well ahead of `origin`, and its client depends on the new
+Firestore rules and functions, so a hosting-only deploy would break project creation and versioned
+saves in production.
+
+The workflow now deploys rules and functions **first**, and hosting only if that succeeds (no
+`--force`, so it never deletes a function). The hosting service account (from
+`firebase init hosting:github`) probably lacks the roles for that step, in which case the step
+fails and nothing ships (fail-safe). Before pushing, pick one:
+
+- **Grant `FIREBASE_SERVICE_ACCOUNT_FLOWBLOCKSS` these roles:**
+  - Firebase Rules Admin
+  - Cloud Functions Admin
+  - Service Account User
+  - Secret Manager Secret Accessor
+  - Artifact Registry Writer
+  - Cloud Build Editor
+- **Or run steps 1–2 below by hand first**, then push.
+
 **BLOCKED-EXTERNAL — deploy this session's changes, in this order:**
 
 1. Deploy the functions: `cd functions && npm ci && cd .. && firebase deploy --only functions`.
