@@ -5,6 +5,7 @@
  * is unavailable, exactly like the legacy adapter. */
 import { fuzzy, index as gIndex, isDescendantOf, log, uid } from '../../../core/graph/index.js';
 import { generate } from '../../../services/aiService.js';
+import { safeExternalUrl } from './url.js';
 
 const COLLECTIONS = ['manifest', 'blobs', 'chunks', 'summaries'];
 const DB_NAME = 'flowblocks-memory';
@@ -118,8 +119,10 @@ export const Memory = {
     return rec;
   },
   async addLink(targetType, targetId, title, url, tags) {
+    const safe = safeExternalUrl(url);
+    if (!safe) throw new Error('Only web (http/https) and mailto links can be saved.');
     const now = Date.now();
-    const rec = { id: uid('mem'), targetType, targetId, kind: 'link', title: (title || url).slice(0, 140), url: String(url || ''), tags: tags || [], createdAt: now, updatedAt: now };
+    const rec = { id: uid('mem'), targetType, targetId, kind: 'link', title: String(title || safe).slice(0, 140), url: safe, tags: tags || [], createdAt: now, updatedAt: now };
     await adapter.put('manifest', rec);
     this.indexForRag(rec.id).catch((err) => log('WARN', 'rag_index_failed', { err: String(err) }));
     emit();
@@ -198,9 +201,10 @@ export const Memory = {
   /** Save a link, then try to fetch the page and save a text excerpt beside it. Cross-origin sites
    * usually block this via CORS — the plain link is always kept either way. */
   async ingestUrl(targetType, targetId, url) {
-    await this.addLink(targetType, targetId, url, url);
+    const safe = safeExternalUrl(url);
+    await this.addLink(targetType, targetId, safe || url, url); // throws for disallowed schemes
     try {
-      const res = await fetch(url);
+      const res = await fetch(safe);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const html = await res.text();
       const doc = new DOMParser().parseFromString(html, 'text/html');

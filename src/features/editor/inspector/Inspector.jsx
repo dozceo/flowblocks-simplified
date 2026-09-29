@@ -4,6 +4,7 @@ import { useEditorStore } from '../state/useEditorStore.js';
 import { Settings, useSettings } from '../settings.js';
 import { diff, diffSummary, index as gIndex, moduleIO, searchNodes, SHAPE_NAMES, uid, visibleModel } from '../../../core/graph/index.js';
 import { SHAPE_GLYPH, SHAPE_LABEL } from '../icons.js';
+import { safeExternalUrl } from '../memory/url.js';
 import Icon from '../Icon.jsx';
 import { LinkedMentions, MemorySection } from '../memory/MemoryUI.jsx';
 
@@ -140,7 +141,7 @@ function NodeView({ g, idx, n, ro }) {
       <button className="btn block" style={{ marginTop: 6 }} onClick={() => ui.exportModuleBundle(mod.id)}><Icon name="share" className="sm" />Export as portable module</button>
     </> : null}
     <Annotations g={g} targetType={mod ? 'module' : 'node'} targetId={n.id} ro={ro} />
-    {Array.isArray(n.repoSources) && n.repoSources.length ? <><GH>Repository source</GH><div className="inset">{n.repoSources.map((s) => <a key={s.path} className="conn-row" href={s.url} target="_blank" rel="noopener noreferrer"><span>{s.path}</span><span className="lbl">↗</span></a>)}</div></> : null}
+    {Array.isArray(n.repoSources) && n.repoSources.length ? <><GH>Repository source</GH><div className="inset">{n.repoSources.map((s) => <a key={s.path} className="conn-row" href={safeExternalUrl(s.url) || undefined} target="_blank" rel="noopener noreferrer"><span>{s.path}</span><span className="lbl">↗</span></a>)}</div></> : null}
     <MemorySection targetType={mod ? 'module' : 'node'} targetId={n.id} ro={ro} targetNode={n} />
     <LinkedMentions graph={g} nodeId={n.id} />
     {ins.length || outs.length ? <>

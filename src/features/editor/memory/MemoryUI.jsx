@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useEditor, keyActivate } from '../EditorContext.js';
 import { Memory, collectDroppedFiles, memoryVersion, subscribeMemory } from './memory.js';
+import { safeExternalUrl } from './url.js';
 import Icon from '../Icon.jsx';
 
 /** Loads an async memory query and re-runs it after any memory write. `null` while loading. */
@@ -16,7 +17,12 @@ export function useMemoryQuery(load, deps) {
 }
 
 function openMemoryItem(it, toggleText) {
-  if (it.kind === 'link') { window.open(it.url, '_blank', 'noopener'); return; }
+  if (it.kind === 'link') {
+    // Items can come from imported bundles/backups: never open a non-web scheme (javascript:, data:…).
+    const url = safeExternalUrl(it.url);
+    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
   if (it.kind === 'text') { toggleText(it.id); return; }
   Memory.getBlob(it.id).then((blob) => {
     if (!blob) return;
@@ -97,6 +103,7 @@ function AddForm({ kind, targetType, targetId, onDone }) {
   if (kind === 'link') {
     const save = () => {
       if (!url.trim()) { first.current?.focus(); return; }
+      if (!safeExternalUrl(url)) { ui.toast('Only web (http/https) and mailto links can be saved.', 'warn'); first.current?.focus(); return; }
       if (!fetchPage) { Memory.addLink(targetType, targetId, title, url).then(onDone); return; }
       setBusy(true);
       Memory.ingestUrl(targetType, targetId, url).then((res) => {

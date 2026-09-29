@@ -46,7 +46,7 @@ export async function importModuleBundle(text, edit) {
   for (const it of data.memory || []) {
     const targetId = remap(it.targetId); if (!targetId) continue;
     if (it.kind === 'text') await Memory.addText(it.targetType, targetId, it.title, it.body, it.tags);
-    else if (it.kind === 'link') await Memory.addLink(it.targetType, targetId, it.title, it.url, it.tags);
+    else if (it.kind === 'link') { try { await Memory.addLink(it.targetType, targetId, it.title, it.url, it.tags); } catch { continue; } } // unsafe scheme: skip it
     else if (it.blobDataUrl) { const blob = await (await fetch(it.blobDataUrl)).blob(); await Memory.addBlob(it.targetType, targetId, it.kind, it.title, blob, it.tags); }
     else continue;
     memCount++;
