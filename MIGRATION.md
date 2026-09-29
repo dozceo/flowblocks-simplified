@@ -1,3 +1,5 @@
+> **Historical (pre-migration).** This describes the first milestone, when React hosted the legacy editor in an iframe. That iframe editor has since been replaced by the native React editor — see `docs/react-rebuild/MIGRATION-ROADMAP.md` and `AGENTS.md`.
+
 # FlowBlocks migration audit
 
 ## Baseline and approach

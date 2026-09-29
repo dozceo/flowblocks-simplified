@@ -1,6 +1,6 @@
 # FlowBlocks — Firebase SaaS Foundation (Public Beta)
 
-FlowBlocks is a Visual Systems IDE for builders designing architectures and systems with AI. This repository houses the React/Vite SaaS foundation hosting the FlowBlocks editor inside an isolated frame with Firebase Authentication, Cloud Firestore persistence, Cloud Functions backend architecture, and Firebase Hosting.
+FlowBlocks is a Visual Systems IDE for builders designing architectures and systems with AI. This repository houses the React/Vite SaaS app — including the native React editor (no iframe) — with Firebase Authentication, Cloud Firestore persistence, Cloud Functions, and Firebase Hosting. Agents and contributors: start with `AGENTS.md`.
 
 ---
 
@@ -11,12 +11,13 @@ React Router SPA (Vite)
 ├── /                    Landing Page (public/legacy/landingpage.html)
 ├── /login               Firebase Auth (Google, Email/Password, Password Reset)
 ├── /app                 Protected Dashboard (Personal Workspace Projects)
-├── /app/:projectId      Protected Editor (Isolated FlowBlocks Legacy Frame)
+├── /app/:projectId      Protected Editor (native React editor, lazy chunk)
 ├── /billing             Plan & Entitlements Overview (Free, Pro, Max)
 └── /settings            Account & Workspace Settings
 
 Persistence Layer (Cloud Firestore + Local IndexedDB Fallback)
-├── users/{uid}                           User Profile & Plan
+├── users/{uid}                           User Profile & Plan (live listener)
+├── projectQuota/{uid}                    Project-cap counter (rules-enforced)
 ├── workspaces/{workspaceId}               Personal Workspace
 │   └── members/{uid}                     Workspace Membership & Role
 └── projects/{projectId}                  Serialized GraphIR, Revision & Metadata
@@ -79,25 +80,18 @@ VITE_USE_FIREBASE_EMULATORS=true
 
 ## Verification & Testing
 
-### 1. Firestore Security Rules Tests
-Run the automated security rules test suite against the Firestore Emulator:
-```sh
-npm run test:rules
-```
+| Suite | Command | Needs |
+|---|---|---|
+| Graph engine parity vs the legacy editor + editor store | `npm run test:core` | Node |
+| Client unit + plan-limit drift (client ↔ functions ↔ rules) | `npm run test:client` | Node |
+| Cloud Functions (GitHub analyzer) | `npm run test:functions` | `npm ci --prefix functions` |
+| Firestore security rules | `npm run test:rules:isolated` | Java (starts the emulator) |
+| Services against the real rules (quota, conflicts, live profile) | `npm run test:integration` | Java (Auth + Firestore emulators) |
+| Browser end-to-end (native editor, sheets) | `npm run test:e2e` | Local Chrome/Edge (`CHROME_PATH`) |
+| Legacy single-file algorithm checks | `node test-clone.mjs && node test-layout.mjs && node test-scale.mjs` | Node |
+| Production build | `npm run build` | Node |
 
-### 2. Production Build
-Verify the client production build:
-```sh
-npm run build
-```
-
-### 3. Editor Core Regression Tests
-Run the standalone DOM-free core algorithmic regression tests:
-```sh
-node test-clone.mjs
-node test-layout.mjs
-node test-scale.mjs
-```
+CI (`.github/workflows/ci.yml`) runs all of the above.
 
 ---
 
