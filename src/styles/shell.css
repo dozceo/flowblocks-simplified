@@ -33,7 +33,7 @@ button:disabled { opacity: .55; cursor: default; }
 .home-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 36px; flex-wrap: wrap; }
 .home-hero h1 { margin: 0; font-family: var(--font-display); font-size: 34px; font-weight: 700; letter-spacing: -0.028em; }
 .home-hero p { margin: 6px 0 0; color: var(--label-2); font-size: 17px; letter-spacing: -0.01em; max-width: 52ch; }
-.home-hero-actions { display: flex; gap: 8px; }
+.home-hero-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .home-inner h2 { font-size: 13px; font-weight: 600; color: var(--label-2); margin: 0 0 12px; }
 .empty-hint { color: var(--label-2); }
 
@@ -141,5 +141,8 @@ button:disabled { opacity: .55; cursor: default; }
 @media (max-width: 680px) {
   .home-inner { padding: 16px 20px 56px; }
   .home-hero { align-items: stretch; flex-direction: column; }
+  /* Four actions don't fit a phone row: two columns, the primary action full width on top. */
+  .home-hero-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .home-hero-actions > .btn.primary { grid-column: 1 / -1; order: -1; }
   .home-topline span { display: none; }
 }

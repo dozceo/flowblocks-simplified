@@ -1,8 +1,9 @@
 /* Whole-app smoke test: the PRODUCTION build against the Auth + Firestore emulators and the real
  * firestore.rules, driven in headless Chrome. Covers the critical path end to end:
  *   landing (no Firebase before first paint) → sign up → workspace bootstrap → dashboard →
- *   new project (quota transaction) → editor → edit → autosave to Firestore → reload → still there
- *   → Free project cap → upgrade sheet.
+ *   shell pages at 375 px without horizontal overflow → new project (quota transaction) → editor →
+ *   edit → autosave to Firestore → reload → still there → paste-Mermaid import → Free project cap
+ *   → upgrade sheet.
  *
  *   npm run test:app        (starts the emulators itself; needs Java and a local Chrome/Edge)
  *
@@ -29,7 +30,8 @@ const step = (m) => console.log(`ok  ${m}`);
 const until = (expr, ms = 20000) => page.waitFor(expr, ms);
 const clickText = (text, sel = 'button') => page.eval((t, s) => { const b = [...document.querySelectorAll(s)].find((x) => x.textContent.trim() === t && !x.disabled); if (!b) throw new Error(`no ${s} "${t}"`); b.click(); }, text, sel);
 const setInput = (sel, value) => page.eval((s, v) => {
-  const el = document.querySelector(s); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  const el = document.querySelector(s); const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
   setter.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true }));
 }, sel, value);
 
@@ -55,6 +57,20 @@ try {
   await until('location.pathname === "/app" && [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "New project")', 30000);
   step('sign up → workspace bootstrap → dashboard');
 
+  // Shell pages on a phone: no horizontal page scroll.
+  await page.resize(375, 780);
+  for (const route of ['/app', '/billing', '/plans', '/settings']) {
+    await page.goto(`${base}${route}`);
+    await until('document.querySelector("main, .home, .panel") && !document.querySelector(".launch")', 30000);
+    await page.sleep(400);
+    const m = await page.eval('({ sw: document.documentElement.scrollWidth, vw: innerWidth })');
+    assert.ok(m.sw <= m.vw, `${route} overflows horizontally at 375px (${m.sw} > ${m.vw})`);
+  }
+  await page.resize(1280, 860);
+  step('dashboard, billing, plans and settings fit a 375px phone');
+  await page.goto(`${base}/app`);
+  await until('[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "New project" && !b.disabled)', 30000);
+
   // Create a project (quota transaction under the real rules) → editor.
   await clickText('New project');
   await until('/^\\/app\\/[^/]+$/.test(location.pathname) && document.getElementById("stage") && !document.querySelector(".launch")', 30000);
@@ -71,8 +87,19 @@ try {
   await until('document.querySelectorAll(".blk").length === 1 && !document.querySelector(".launch")', 30000);
   step('edit autosaved to Firestore and survives a reload');
 
-  // Free cap: two more projects fit, the fourth opens the upgrade sheet.
-  for (let i = 0; i < 2; i++) {
+  // Paste Mermaid (the "already have a codebase?" path) → a new project with the parsed system.
+  await page.goto(`${base}/app`);
+  await until('[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Paste Mermaid" && !b.disabled)', 30000);
+  await clickText('Paste Mermaid');
+  await until('document.querySelector(".gh-paste-textarea")');
+  await setInput('.gh-paste-textarea', ['```mermaid', 'flowchart LR', '  api[Payments API] --> ledger[(Ledger)]', '  api --> fraud{Fraud check}', '```'].join('\n'));
+  await page.eval(() => [...document.querySelectorAll('.gh-modal button')].find((b) => b.textContent.trim() === 'Paste Mermaid').click());
+  await until('/^\\/app\\/[^/]+$/.test(location.pathname) && document.querySelectorAll(".blk").length === 3 && !document.querySelector(".launch")', 30000);
+  await until('/Saved/.test(document.body.innerText) && !/Saving|Editing/.test(document.body.innerText)', 15000);
+  step('paste Mermaid → new project with the parsed blocks, saved');
+
+  // Free cap: one more project fits, the fourth opens the upgrade sheet.
+  for (let i = 0; i < 1; i++) {
     await page.goto(`${base}/app`);
     await until('[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "New project" && !b.disabled)', 30000);
     await clickText('New project');
