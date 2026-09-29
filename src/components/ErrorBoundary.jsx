@@ -30,7 +30,20 @@ export default class ErrorBoundary extends React.Component {
   }
   render() {
     if (this.state.reloading) return <StatePage title="Loading the latest version…" message="This page was updated. Reloading now." />;
-    if (this.state.error) return <StatePage title="Something went wrong" message="The workspace could not be displayed. Your saved work is not affected."><Button type="button" variant="primary" onClick={() => location.reload()}>Reload</Button></StatePage>;
+    if (this.state.error) {
+      // Reaching here after a chunk-load error means the one automatic reload above already ran
+      // and hit the same failure again — a genuinely stale chunk resolves on that first reload, so
+      // a repeat almost always means something on this browser is interfering with requests to this
+      // page (a content-script-based extension: ad blockers, translators, and "AI assistant"
+      // extensions commonly patch fetch/postMessage/module loading this way). Say that plainly
+      // instead of leaving it as an unexplained crash.
+      if (isChunkLoadError(this.state.error)) {
+        return <StatePage title="A file failed to load" message="This usually means a browser extension is interfering with requests to this page (ad blockers, translators and “AI assistant” extensions commonly do this). Try a private/incognito window, or disable extensions for this site, then reload. Your saved work is not affected.">
+          <Button type="button" variant="primary" onClick={() => location.reload()}>Reload</Button>
+        </StatePage>;
+      }
+      return <StatePage title="Something went wrong" message="The workspace could not be displayed. Your saved work is not affected."><Button type="button" variant="primary" onClick={() => location.reload()}>Reload</Button></StatePage>;
+    }
     return this.props.children;
   }
 }
