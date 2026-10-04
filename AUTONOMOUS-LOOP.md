@@ -188,6 +188,16 @@ Editor and app UX:
 
 ## Blocked
 
+**2026-10-04 — hosting was skipped because the functions step exits 1 after a successful release.**
+
+Run `37146745117` (`11136e5`, push to `main`): tests and the SPA build passed, Firestore rules released, every function was skipped as unchanged, then:
+
+```
+Error: Functions successfully deployed but could not set up cleanup policy in location asia-south1.
+```
+
+`Deploy to Firebase Hosting` was skipped. `deploy.yml` now sets that 1-day policy with `functions:artifacts:setpolicy` before the deploy, and continues to hosting when that prompt is the only failure. A real functions error (`Functions deploy had errors`) still stops hosting. This is not `firebase deploy --force`, so a function missing from source is still not deleted.
+
 **BLOCKED-EXTERNAL (2026-09-29) — IAM is done; deploy now fails on region mismatch + quota:**
 
 `main` and `migration/react-v1` are pushed to `origin` (up through `321ba96`, plus the uncommitted

@@ -51,17 +51,39 @@ jobs:
 
       # The client depends on the current Firestore rules (projectQuota, projects/*/versions) and
       # Cloud Functions, so they deploy first and hosting only follows if that succeeded — a push
-      # can never ship a client its backend rejects. No --force: if a deployed function is missing
-      # from source, this step stops instead of deleting it. The one-time quota backfill
+      # can never ship a client its backend rejects. No deploy --force: if a deployed function is
+      # missing from source, this step stops instead of deleting it. The one-time quota backfill
       # (functions/scripts/backfill-project-quota.mjs) is still run by hand; see AUTONOMOUS-LOOP.md.
+      #
+      # asia-south1 (projectAuditTrigger, versionSnapshotGc) has no Artifact Registry cleanup
+      # policy. Non-interactive `firebase deploy` exits 1 AFTER rules and functions have already
+      # succeeded, because it cannot prompt for that policy, and hosting is then skipped. Set the
+      # 1-day policy first. --force on functions:artifacts:setpolicy only skips that confirm
+      # prompt; it does not delete functions.
       - name: Deploy Firestore Rules and Cloud Functions (before hosting)
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FLOWBLOCKSS }}
         run: |
           printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/firebase-sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
-          npx firebase deploy --only firestore:rules,functions --project flowblockss --non-interactive
+          if ! npx firebase functions:artifacts:setpolicy \
+            --location asia-south1 --days 1 --force \
+            --project flowblockss --non-interactive; then
+            echo "::warning::Could not set the asia-south1 artifact cleanup policy. Hosting still runs if rules and functions themselves succeeded."
+          fi
+          set +e
+          npx firebase deploy --only firestore:rules,functions --project flowblockss --non-interactive 2>&1 | tee "$RUNNER_TEMP/firebase-deploy.log"
+          deploy_code=${PIPESTATUS[0]}
+          set -e
           rm -f "$RUNNER_TEMP/firebase-sa.json"
+          if [ "$deploy_code" -ne 0 ]; then
+            if grep -q "could not set up cleanup policy" "$RUNNER_TEMP/firebase-deploy.log" \
+              && ! grep -q "Functions deploy had errors" "$RUNNER_TEMP/firebase-deploy.log"; then
+              echo "::warning::Rules and functions deployed. Artifact cleanup policy is still unset; continuing to hosting."
+              exit 0
+            fi
+            exit "$deploy_code"
+          fi
 
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
