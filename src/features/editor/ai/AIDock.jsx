@@ -3,7 +3,7 @@ import { useEditor } from '../EditorContext.js';
 import { useEditorStore } from '../state/useEditorStore.js';
 import { describeOp } from '../../../core/graph/index.js';
 import { ask, buildAIContext, extractFacts, plan } from '../../../services/aiService.js';
-import { ChatStore, MemoryStore, aiVersion, renderMarkdown, subscribeAI } from './stores.js';
+import { ChatStore, MemoryStore, aiVersion, classifyPlanResponse, renderMarkdown, subscribeAI } from './stores.js';
 import Icon from '../Icon.jsx';
 import { Memory } from '../memory/memory.js';
 

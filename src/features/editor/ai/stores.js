@@ -2,8 +2,20 @@
  * fb.chat.<projectId>, fb.memory.global, fb.memory.<projectId>) so history and remembered facts
  * carry over from the classic editor. This is the lightweight *fact* memory; Rich Memory (notes,
  * links, files, RAG) is a separate system — see ../memory/memory.js. */
-import { uid } from '../../../core/graph/index.js';
+import { uid, validateProposal } from '../../../core/graph/index.js';
 import { ICONS } from '../icons.js';
+
+/**
+ * Classify a Plan/Build model payload before previewProposal. Matches legacy AI.run: empty or
+ * all-shape-invalid operations are "no changes", not a zero-op proposal stuck in editorMode.
+ * Never mutates the graph — callers must still route ops through previewProposal/applyProposal.
+ */
+export function classifyPlanResponse(response) {
+  const v = validateProposal(response);
+  if (!v.ok) return { kind: 'invalid', error: v.error };
+  if (!v.operations.length) return { kind: 'empty', summary: v.summary || '' };
+  return { kind: 'ops', summary: v.summary || '', operations: v.operations };
+}
 
 const listeners = new Set();
 const emit = () => { for (const fn of listeners) fn(); };
