@@ -4,31 +4,43 @@ import { Memory, collectDroppedFiles, memoryVersion, subscribeMemory } from './m
 import { safeExternalUrl } from './url.js';
 import Icon from '../Icon.jsx';
 
-/** Loads an async memory query and re-runs it after any memory write. `null` while loading. */
-export function useMemoryQuery(load, deps) {
+/** Loads an async memory query and re-runs it after any memory write. `null` while loading.
+ * Returns `{ items, error }` — use `useMemoryQuery` when callers only need the list (sidebar). */
+export function useMemoryQueryState(load, deps) {
   const v = useSyncExternalStore(subscribeMemory, memoryVersion, memoryVersion);
   const [items, setItems] = useState(null);
+  const [error, setError] = useState(false);
+  // Clear immediately when the query identity changes so a slow load cannot flash the previous target's items.
+  const depKey = deps.map((d) => String(d ?? '')).join('\0');
+  useEffect(() => { setItems(null); setError(false); }, [depKey]);
   useEffect(() => {
     let live = true;
-    load().then((r) => { if (live) setItems(r); }).catch(() => { if (live) setItems([]); });
+    load().then((r) => { if (live) { setError(false); setItems(r); } })
+      .catch(() => { if (live) { setError(true); setItems([]); } });
     return () => { live = false; };
   }, [v, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
-  return items;
+  return { items, error };
 }
 
-function openMemoryItem(it, toggleText) {
+/** Same as useMemoryQueryState but returns only the list (null while loading) for existing callers. */
+export function useMemoryQuery(load, deps) {
+  return useMemoryQueryState(load, deps).items;
+}
+
+function openMemoryItem(it, toggleText, toast) {
   if (it.kind === 'link') {
     // Items can come from imported bundles/backups: never open a non-web scheme (javascript:, data:…).
     const url = safeExternalUrl(it.url);
     if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    else toast?.('This link can’t be opened — only http(s) and mailto are allowed.', 'warn');
     return;
   }
   if (it.kind === 'text') { toggleText(it.id); return; }
   Memory.getBlob(it.id).then((blob) => {
-    if (!blob) return;
+    if (!blob) { toast?.('That file is no longer in this browser’s memory store.', 'warn'); return; }
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = it.title || it.id; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-  });
+  }).catch(() => toast?.('Couldn’t open that file from memory.', 'error'));
 }
 
 const GH = ({ children }) => <div className="group-h"><span>{children}</span></div>;
