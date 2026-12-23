@@ -8,6 +8,7 @@ import { EXAMPLE, isNodeLocked, modulePath, parseMermaid, runLayout, visibleMode
 import { createLayoutJob } from '../../../core/graph/layout/index.js';
 import { buildStageModel, lodLevel } from './stageModel.js';
 import { applyDragRepulsion, buildDragRepulsion, computeDeclutter } from './magnet.js';
+import { zoomAt as zoomToward } from './viewport.js';
 import NodeBlock from './NodeBlock.jsx';
 import Icon from '../Icon.jsx';
 import View3DLayer, { useView3D } from '../view3d/View3DLayer.jsx';
