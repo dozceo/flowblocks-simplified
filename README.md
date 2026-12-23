@@ -2,6 +2,17 @@
 
 FlowBlocks is a Visual Systems IDE for builders designing architectures and systems with AI. This repository houses the React/Vite SaaS app — including the native React editor (no iframe) — with Firebase Authentication, Cloud Firestore persistence, Cloud Functions, and Firebase Hosting. Agents and contributors: start with `AGENTS.md`.
 
+## Where I stopped
+
+**Last worked on:** 4 October 2026 · **State:** public beta
+
+- **Done:** the native React editor replaced the old iframe version. Projects, billing plans, the AI gateway and hosting deploys all work.
+- **Next, in order** (full list in [`AUTONOMOUS-LOOP.md`](AUTONOMOUS-LOOP.md)):
+  1. Fix duplicate node ids after a Mermaid round trip. The failing test is parked in `tests/core/fuzz.test.mjs.wip`.
+  2. Add a Content-Security-Policy header, tested against a real 3D load and a real checkout.
+  3. Decide the real limit of the Max plan. "Unlimited" currently tops out at about 20,000 blocks.
+- **Experiments:** five branches named `loop/*` hold unfinished trials of the 3D view, AI dock, canvas, memory and side panels.
+
 ---
 
 ## Architecture Overview

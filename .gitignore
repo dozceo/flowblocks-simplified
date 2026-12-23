@@ -14,3 +14,5 @@ dist/
 functions/.env
 functions/.env.local
 .firebase/
+
+.claude/skills/*.zip

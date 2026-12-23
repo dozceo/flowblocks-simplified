@@ -1,0 +1,91 @@
+/* Seeded fuzz of the real editor store + actions: random sequences of the editing operations a
+ * user (or the AI) can perform. After every step the graph must satisfy the GraphIR contract
+ * (validateGraph: no errors, no dangling edges, parents are modules, groups list real blocks, no
+ * module cycles), and undo must restore the previous graph exactly. A failure prints the seed and
+ * step so it can be replayed:  FUZZ_SEED=1234 FUZZ_STEPS=400 node --test tests/core/fuzz.test.mjs */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createEditorStore } from '../../src/features/editor/state/createEditorStore.js';
+import { createGraphActions } from '../../src/features/editor/state/graphActions.js';
+import { validateGraph } from '../../src/core/graph/validation.js';
+import { serialize } from '../../src/core/graph/index.js';
+
+const DIR = fileURLToPath(new URL('../fixtures/graphir/', import.meta.url));
+const STEPS = Number(process.env.FUZZ_STEPS) || 250;
+const SEEDS = process.env.FUZZ_SEED ? [Number(process.env.FUZZ_SEED)] : [1, 2, 3];
+const FIXTURES = ['simple.json', 'nested-modules.json', 'groups.json', 'notes.json', 'custom-edges.json'];
+
+function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+const INTEGRITY = /dangling|is not a module|lists missing node|parent must be a module id/;
+const snapshot = (g) => { const c = JSON.parse(JSON.stringify(g)); delete c.project.updatedAt; return JSON.stringify(c); };
+
+function setup(file) {
+  const raw = JSON.parse(fs.readFileSync(DIR + file, 'utf8'));
+  const store = createEditorStore({});
+  store.load({ graph: raw.graph || raw, versions: [], headVersionId: null, viewports: {} });
+  const actions = createGraphActions(store, { notify() {}, track() {} });
+  return { store, actions };
+}
+
+function step(r, store, actions) {
+  const S = store.getState(); const g = S.graph;
+  const pick = (arr) => arr[Math.floor(r() * arr.length)];
+  const some = (arr, max = 3) => { const c = [...arr].sort(() => r() - 0.5); return c.slice(0, 1 + Math.floor(r() * Math.min(max, c.length))); };
+  const nodes = g.nodes.map((n) => n.id);
+  const rootNodes = g.nodes.filter((n) => !n.parent && !g.modules.some((m) => m.nodeId === n.id)).map((n) => n.id);
+  const ops = [
+    ['createNode', () => actions.createNode({ x: r() * 800, y: r() * 600, label: `F${Math.floor(r() * 1e4)}` })],
+    ['createConnectedNode', () => nodes.length && actions.createConnectedNode(pick(nodes), { label: 'Conn' })],
+    ['renameNode', () => nodes.length && actions.renameNode(pick(nodes), `R${Math.floor(r() * 1e4)}`)],
+    ['deleteSelection', () => { if (!nodes.length) return; store.select(some(nodes)); actions.deleteSelection(); }],
+    ['duplicateSelection', () => { if (!nodes.length) return; store.select(some(nodes)); actions.duplicateSelection(); }],
+    ['connect', () => nodes.length > 1 && actions.connect(pick(nodes), pick(nodes))],
+    ['reconnect', () => g.edges.length && nodes.length && actions.reconnect(pick(g.edges).id, r() < 0.5 ? 'source' : 'target', pick(nodes))],
+    ['deleteEdges', () => g.edges.length && actions.deleteEdges(some(g.edges.map((e) => e.id)))],
+    ['createGroup', () => rootNodes.length > 1 && actions.createGroup(some(rootNodes, 4), 'Fuzz group')],
+    ['convertGroupToModule', () => g.groups.length && actions.convertGroupToModule(pick(g.groups).id)],
+    ['createModule', () => rootNodes.length > 1 && actions.createModule(some(rootNodes, 4))],
+    ['dissolveModule', () => g.modules.length && actions.dissolveModule(pick(g.modules).id)],
+    ['moveNodeToModule', () => g.modules.length && nodes.length && actions.moveNodeToModule(pick(nodes), pick([...g.modules.map((m) => m.id), null]))],
+    ['collapse', () => g.modules.length && actions.setModuleCollapsed(pick(g.modules).id, r() < 0.5)],
+    ['addNote', () => actions.addNote({ kind: pick(['note', 'decision', 'assumption', 'risk']), title: 'Fuzz', targetType: nodes.length ? 'node' : 'project', targetId: nodes.length ? pick(nodes) : null })],
+    ['deleteNote', () => g.notes.length && actions.deleteNote(pick(g.notes).id)],
+    ['nudge', () => { if (!nodes.length) return; store.select(some(nodes)); actions.nudge(10, -10); }],
+    ['mermaidRoundTrip', () => actions.importMermaid ? actions.importMermaid(serialize(g).text) : null],
+    ['enterExit', () => { if (g.modules.length && r() < 0.5) actions.enterModule(pick(g.modules).id); else actions.exitModule(); }],
+    ['undo', () => store.undo()],
+    ['redo', () => store.redo()]
+  ];
+  const [name, fn] = pick(ops);
+  fn();
+  return name;
+}
+
+for (const file of FIXTURES) {
+  for (const seed of SEEDS) {
+    test(`fuzz ${file} seed=${seed}: ${STEPS} random edits keep the GraphIR contract; undo is exact`, () => {
+      const r = rng(seed * 7919 + file.length);
+      const { store, actions } = setup(file);
+      const history = [];
+      for (let i = 0; i < STEPS; i++) {
+        const before = snapshot(store.getState().graph);
+        const canUndoBefore = store.getState().canUndo;
+        let name;
+        try { name = step(r, store, actions); } catch (err) { assert.fail(`seed=${seed} step=${i} threw in an action: ${err.stack}`); }
+        const g = store.getState().graph;
+        const bad = validateGraph(g).filter((x) => x.level === 'error' || INTEGRITY.test(x.msg));
+        assert.deepEqual(bad, [], `seed=${seed} step=${i} after ${name} (trail: ${history.slice(-6).join(' > ')})`);
+        history.push(name);
+        // Undo exactness: whenever a step added exactly one history entry, undo must restore `before`.
+        if (!['undo', 'redo', 'enterExit', 'mermaidRoundTrip'].includes(name) && snapshot(g) !== before && store.getState().canUndo && r() < 0.25) {
+          store.undo();
+          assert.equal(snapshot(store.getState().graph), before, `seed=${seed} step=${i}: undo after ${name} didn't restore the graph (canUndo before: ${canUndoBefore})`);
+          store.redo();
+          assert.equal(snapshot(store.getState().graph), snapshot(g), `seed=${seed} step=${i}: redo after ${name} didn't reapply`);
+        }
+      }
+    });
+  }
+}
