@@ -82,10 +82,17 @@ export function createEngine(env, hub) {
       catch (err) {
         log('WARN', 'v3d_load_failed', { err: String((err && err.message) || err) });
         env.toast('3D needs to download three.js once. Check your connection and try again.', 'error');
-        this.busy = false; this.setBtn('off'); return;
+        this.busy = false; this.setBtn('off');
+        // Drop the pre-init host so a retry remounts a fresh canvas (detached WebGL targets fail silently).
+        this.requested = false; this.host = null; this.canvas = null; this._hostReady = null; emit();
+        return;
       }
       if (gen !== this._gen) return; // disposed while loading
-      if (!this.ready && !this.init()) { this.busy = false; this.setBtn('off'); return; }
+      if (!this.ready && !this.init()) {
+        this.busy = false; this.setBtn('off');
+        this.requested = false; this.host = null; this.canvas = null; this._hostReady = null; emit();
+        return;
+      }
       const saved = env.viewState();
       if (saved && Depth.MODES.includes(saved.mode)) this.mode = saved.mode;
       this.on = true; this.lastCtx = this.F().ctx; this.autoDiff = null; this._hadDiff = false; this.checkAutoDiff();
