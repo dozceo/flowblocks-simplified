@@ -21,18 +21,33 @@ function Head({ icon, title, sub, cls }) {
   return <div className="insp-head"><div className={`ih-icon ${cls || ''}`}><Icon name={icon} className="lg" /></div><div style={{ minWidth: 0 }}><div className="ih-title">{title}</div>{sub ? <div className="ih-sub">{sub}</div> : null}</div></div>;
 }
 const GH = ({ children, right }) => <div className="group-h"><span>{children}</span>{right || null}</div>;
-const Row = ({ label, stack, children }) => <div className={`row${stack ? ' stack' : ''}`}><label>{label}</label>{children}</div>;
+const fieldId = (field) => `insp-${field}`;
+const Row = ({ label, stack, children, field }) => <div className={`row${stack ? ' stack' : ''}`}><label htmlFor={field ? fieldId(field) : undefined}>{label}</label>{children}</div>;
 function Field({ field, value, onCommit, multiline, placeholder, ro, list, label }) {
   const [v, setV] = useState(value || '');
+  const skipCommit = useRef(false);
   useEffect(() => setV(value || ''), [value]);
-  const commit = () => { if (v !== (value || '')) onCommit(v); };
-  const props = { className: 'field', 'data-field': field, placeholder: placeholder || '', disabled: ro, 'aria-label': label || field, value: v,
+  const commit = () => {
+    if (skipCommit.current) { skipCommit.current = false; return; }
+    if (v !== (value || '')) onCommit(v);
+  };
+  const props = { id: fieldId(field), className: 'field', 'data-field': field, placeholder: placeholder || '', disabled: ro, 'aria-label': label || field, value: v,
     onChange: (e) => setV(e.target.value), onBlur: commit,
-    onKeyDown: (e) => { e.stopPropagation(); if (e.key === 'Enter' && !multiline) e.currentTarget.blur(); if (e.key === 'Escape') { setV(value || ''); requestAnimationFrame(() => e.target.blur()); } } };
+    onKeyDown: (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter' && !multiline) e.currentTarget.blur();
+      if (e.key === 'Escape') {
+        // Reset then blur without committing — setState is async, so onBlur would otherwise see the
+        // edited value and re-apply the cancelled change (legacy resets the DOM value before blur).
+        skipCommit.current = true;
+        setV(value || '');
+        requestAnimationFrame(() => e.target.blur());
+      }
+    } };
   return multiline ? <textarea rows={3} {...props} /> : <input type="text" list={list} {...props} />;
 }
 function Select({ field, value, options, onCommit, ro }) {
-  return <select className="field" data-field={field} disabled={ro} aria-label={field} value={value || ''} onChange={(e) => onCommit(e.target.value)}>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
+  return <select id={fieldId(field)} className="field" data-field={field} disabled={ro} aria-label={field} value={value || ''} onChange={(e) => onCommit(e.target.value)}>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
 }
 function Seg({ options, value, onPick, ro }) {
   return <div className="seg" role="group">{options.map(([v, l]) => <button key={v} aria-pressed={v === value ? 'true' : 'false'} disabled={ro} onClick={() => { if (v !== value) onPick(v); }}>{l}</button>)}</div>;
