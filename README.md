@@ -1,5 +1,7 @@
 # FlowBlocks — Firebase SaaS Foundation (Public Beta)
 
+**[Try the live app](https://flowblockss.web.app)**
+
 FlowBlocks is a Visual Systems IDE for builders designing architectures and systems with AI. This repository houses the React/Vite SaaS app — including the native React editor (no iframe) — with Firebase Authentication, Cloud Firestore persistence, Cloud Functions, and Firebase Hosting. Agents and contributors: start with `AGENTS.md`.
 
 ## Where I stopped
